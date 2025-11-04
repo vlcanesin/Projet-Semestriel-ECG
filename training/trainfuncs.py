@@ -1,39 +1,71 @@
 import torch
 from torch.utils.data import TensorDataset, DataLoader
+from sklearn.model_selection import KFold, StratifiedKFold
+import numpy as np
 from tqdm import tqdm
-from collections import namedtuple
 
-TrainStats = namedtuple("TrainStats", ("mean", "std"))
+class Normalizer():
+    def __init__(self, data):
+        self.mean = torch.mean(data)
+        self.std = torch.std(data)
+
+    def fit(self, new_data):
+        self.mean = torch.mean(new_data)
+        self.std = torch.std(new_data)
+
+    def transform(self, other_data):
+        other_data = (other_data - self.mean) / self.std
+        return other_data
 
 def train_validation(model, X_train, y_train, X_valid, y_valid, batch_size=32, epochs=20,
-                     criterion=None, optimizer=None, metric=None, device=None, verbose=False,
-                     normalize=True):
+                     criterion=None, optimizer=None, metric=None, device=None, verbose=False):
+    """
+    Train and validate a Pytorch model given a dataset split.
+
+    Parameters
+    ----------
+    model_class : torch.nn.Module class
+        The model class to instantiate for each fold (not an instance).
+    X_train, y_train : torch.Tensor
+        Input features and labels of the training set
+    X_valid, y_valid : torch.Tensor
+        Input features and labels of the validation set
+    batch_size : int
+        Batch size for DataLoader.
+    epochs : int
+        Number of training epochs per fold.
+    criterion : callable
+        Loss function.
+    optimizer : torch.optim.Optimizer
+        Optimizer instance.
+    metric : callable
+        Metric function (e.g. accuracy).
+    device : str or torch.device
+        Device ('cuda' or 'cpu').
+    verbose : bool
+        Print progress for each fold.
+
+    Returns
+    -------
+    dict
+        A dictionary with lists of loss histories.
+    """
 
     device = torch.device(device) if torch.cuda.is_available() else torch.device("cpu")
-
-    if verbose:
-        print(f"Device: {device}")
 
     model.to(device)
     X_train, y_train = X_train.to(device), y_train.to(device)
     X_valid, y_valid = X_valid.to(device), y_valid.to(device)
 
-    stats = TrainStats(torch.mean(X_train), torch.std(X_valid))
-    if normalize:
-        X_train_std = (X_train - stats.mean) / stats.std
-        X_valid_std = (X_valid - stats.std) / stats.std
-        train_loader = DataLoader(TensorDataset(X_train_std, y_train), batch_size=batch_size, shuffle=True)
-        valid_loader = DataLoader(TensorDataset(X_valid_std, y_valid), batch_size=batch_size, shuffle=False)
-    else:
-        train_loader = DataLoader(TensorDataset(X_train, y_train), batch_size=batch_size, shuffle=True)
-        valid_loader = DataLoader(TensorDataset(X_valid, y_valid), batch_size=batch_size, shuffle=False)
+    train_loader = DataLoader(TensorDataset(X_train, y_train), batch_size=batch_size, shuffle=True)
+    valid_loader = DataLoader(TensorDataset(X_valid, y_valid), batch_size=batch_size, shuffle=False)
 
     history = {'train_loss': [], 'valid_loss': [], 'train_score': [], 'valid_score': []}
 
     for epoch in range(epochs):
         # ---------- Training ----------
         model.train()
-        train_loss = 0.1
+        train_loss = 0.0
         train_score = 0.0
 
         for X_batch, y_batch in tqdm(train_loader, desc=f"Epoch {epoch+1}", leave=False):
@@ -48,7 +80,7 @@ def train_validation(model, X_train, y_train, X_valid, y_valid, batch_size=32, e
             optimizer.step()
 
             train_loss += loss.item()
-            train_score += score
+            train_score += score.item()
 
         # ---------- Validation ----------
         model.eval()
@@ -62,7 +94,7 @@ def train_validation(model, X_train, y_train, X_valid, y_valid, batch_size=32, e
                 score = metric(preds, y_batch)
 
                 valid_loss += loss.item()
-                valid_score += score
+                valid_score += score.item()
 
         # ---------- Logging ----------
         history['train_loss'].append(train_loss)
@@ -75,4 +107,80 @@ def train_validation(model, X_train, y_train, X_valid, y_valid, batch_size=32, e
                 f"Train Loss: {train_loss:.4f} | Train Score: {train_score:.4f} | "
                 f"Valid Loss: {valid_loss:.4f} | Valid Score: {valid_score:.4f}")
 
-    return history, stats
+    return history
+
+def cross_validate(model_class, X, y, k=5, batch_size=32, epochs=20,
+                   criterion=None, optimizer_class=None, optimizer_params=None,
+                   metric=None, device=None, stratified=False, verbose=False):
+    """
+    Perform k-fold cross-validation for a PyTorch model.
+
+    Parameters
+    ----------
+    model_class : torch.nn.Module class
+        The model class to instantiate for each fold (not an instance).
+    X, y : torch.Tensor
+        Input features and labels.
+    k : int
+        Number of folds for cross-validation.
+    batch_size : int
+        Batch size for DataLoader.
+    epochs : int
+        Number of training epochs per fold.
+    criterion : callable
+        Loss function.
+    optimizer_class : torch.optim.Optimizer
+        Optimizer class (not instance).
+    optimizer_params : dict
+        Parameters to pass when initializing the optimizer.
+    metric : callable
+        Metric function (e.g. accuracy).
+    device : str or torch.device
+        Device ('cuda' or 'cpu').
+    stratified : bool
+        Whether to use StratifiedKFold (for classification).
+    verbose : bool
+        Print progress for each fold.
+
+    Returns
+    -------
+    dict
+        A dictionary with lists of fold-wise histories.
+    """
+    device = torch.device(device) if torch.cuda.is_available() else torch.device("cpu")
+
+    kf = StratifiedKFold(n_splits=k, shuffle=True, random_state=42) if stratified else KFold(n_splits=k, shuffle=True, random_state=42)
+    histories = []
+
+    for fold, (train_idx, valid_idx) in enumerate(kf.split(X, y if stratified else None), 1):
+        if verbose:
+            print(f"\n=== Fold {fold}/{k} ===")
+
+        # Split tensors
+        X_train, y_train = X[train_idx], y[train_idx]
+        X_valid, y_valid = X[valid_idx], y[valid_idx]
+
+        # Initialize new model and optimizer
+        model = model_class().to(device)
+        optimizer = optimizer_class(model.parameters(), **(optimizer_params or {}))
+
+        # Training loop per fold
+        history = train_validation(
+            model, X_train, y_train, X_valid, y_valid, batch_size=batch_size, epochs=epochs,
+            criterion=criterion, optimizer=optimizer, metric=metric, device=device, verbose=verbose
+        )
+        histories.append(history)
+
+    # Aggregate results across folds
+    summary = {
+        'train_loss': np.mean([h['train_loss'][-1] for h in histories]),
+        'valid_loss': np.mean([h['valid_loss'][-1] for h in histories]),
+        'train_score': np.mean([h['train_score'][-1] for h in histories]),
+        'valid_score': np.mean([h['valid_score'][-1] for h in histories]),
+    }
+
+    if verbose:
+        print("\n=== Cross-validation summary ===")
+        print({k: round(v, 4) for k, v in summary.items()})
+
+    return histories, summary

@@ -109,7 +109,7 @@ def train_validation(model, X_train, y_train, X_valid, y_valid, batch_size=32, e
 
     return history
 
-def cross_validate(model_class, X, y, k=5, groups=None, stratified=False, batch_size=32, epochs=20,
+def cross_validate(X, y, model_class, model_params=None, k=5, groups=None, stratified=False, batch_size=32, epochs=20,
                    criterion=None, optimizer_class=None, optimizer_params=None,
                    metric=None, device=None, verbose=False):
     """
@@ -119,10 +119,18 @@ def cross_validate(model_class, X, y, k=5, groups=None, stratified=False, batch_
     ----------
     model_class : torch.nn.Module class
         The model class to instantiate for each fold (not an instance).
+    model_params: dict
+        Parameters to pass when initializing the model.
     X, y : torch.Tensor
         Input features and labels.
     k : int
         Number of folds for cross-validation.
+    groups : list
+        List of groups that each sample belongs to.
+        If groups provided, samples sharing the same group ID will always be assigned
+        to the same fold (either training or validation).
+    stratified : bool
+        Whether to use StratifiedKFold (for classification).
     batch_size : int
         Batch size for DataLoader.
     epochs : int
@@ -137,8 +145,6 @@ def cross_validate(model_class, X, y, k=5, groups=None, stratified=False, batch_
         Metric function (e.g. accuracy).
     device : str or torch.device
         Device ('cuda' or 'cpu').
-    stratified : bool
-        Whether to use StratifiedKFold (for classification).
     verbose : bool
         Print progress for each fold.
 
@@ -172,7 +178,7 @@ def cross_validate(model_class, X, y, k=5, groups=None, stratified=False, batch_
         X_valid, y_valid = X[valid_idx], y[valid_idx]
 
         # Initialize new model and optimizer
-        model = model_class().to(device)
+        model = model_class(**(model_params or {})).to(device)
         optimizer = optimizer_class(model.parameters(), **(optimizer_params or {}))
 
         # Training loop per fold

@@ -1,6 +1,6 @@
 import torch
 from torch.utils.data import TensorDataset, DataLoader
-from sklearn.model_selection import KFold, StratifiedKFold
+from sklearn.model_selection import KFold, StratifiedKFold, GroupKFold, StratifiedGroupKFold
 import numpy as np
 from tqdm import tqdm
 
@@ -109,9 +109,9 @@ def train_validation(model, X_train, y_train, X_valid, y_valid, batch_size=32, e
 
     return history
 
-def cross_validate(model_class, X, y, k=5, batch_size=32, epochs=20,
+def cross_validate(model_class, X, y, k=5, groups=None, stratified=False, batch_size=32, epochs=20,
                    criterion=None, optimizer_class=None, optimizer_params=None,
-                   metric=None, device=None, stratified=False, verbose=False):
+                   metric=None, device=None, verbose=False):
     """
     Perform k-fold cross-validation for a PyTorch model.
 
@@ -149,10 +149,21 @@ def cross_validate(model_class, X, y, k=5, batch_size=32, epochs=20,
     """
     device = torch.device(device) if torch.cuda.is_available() else torch.device("cpu")
 
-    kf = StratifiedKFold(n_splits=k, shuffle=True, random_state=42) if stratified else KFold(n_splits=k, shuffle=True, random_state=42)
-    histories = []
+    if stratified:
+        if groups is not None:
+            kf = StratifiedGroupKFold(n_splits=k, shuffle=True, random_state=42)
+        else:
+            kf = StratifiedKFold(n_splits=k, shuffle=True, random_state=42)
+    else:
+        if groups is not None:
+            kf = GroupKFold(n_splits=k, shuffle=True, random_state=42)
+        else:
+            kf = KFold(n_splits=k, shuffle=True, random_state=42)
 
-    for fold, (train_idx, valid_idx) in enumerate(kf.split(X, y if stratified else None), 1):
+    histories = []
+    splits = kf.split(X, y if stratified else None, groups if groups is not None else None)
+
+    for fold, (train_idx, valid_idx) in enumerate(splits, 1):
         if verbose:
             print(f"\n=== Fold {fold}/{k} ===")
 

@@ -2,7 +2,7 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 
-class CNN1D_Baseline(nn.Module):
+class CNN1D(nn.Module):
     def __init__(self, num_classes=2, input_channels=1):
         super().__init__()
         self.features = nn.Sequential(
@@ -23,10 +23,11 @@ class CNN1D_Baseline(nn.Module):
         )
 
         self.classifier = nn.Sequential(
-            nn.AdaptiveAvgPool1d(1),  # Global Average Pooling
+            nn.AdaptiveAvgPool1d(1),
             nn.Flatten(),
             nn.Dropout(0.5),
-            nn.Linear(128, num_classes)
+            nn.Linear(128, 64),
+            nn.Linear(64, num_classes)
         )
 
     def forward(self, x):

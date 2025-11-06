@@ -1,7 +1,8 @@
 import torch.nn as nn
+import torch
 
 class ECG_CNN(nn.Module):
-    def __init__(self):
+    def __init__(self, input_shape):
         super(ECG_CNN, self).__init__()
 
 
@@ -26,16 +27,21 @@ class ECG_CNN(nn.Module):
         self.pool5 = nn.MaxPool1d(kernel_size=2)
         self.bn5 = nn.BatchNorm1d(num_features=256)
 
-
-
-        self.fc1 = nn.Linear(256*25, 128)
+        self.leaky_relu = nn.LeakyReLU(0.001)
         self.dropout = nn.Dropout(p=0.3)
+        
 
+
+        with torch.no_grad():
+            x = torch.randn(1, *input_shape)
+            x = self.get_conv_output(x)
+            flattened_size = x.numel()
+
+        self.fc1 = nn.Linear(flattened_size, 128)
         self.fc2 = nn.Linear(128, 64)
-        self.dropout = nn.Dropout(p=0.3)
         self.fc3 = nn.Linear(64, 2)
 
-        self.leaky_relu = nn.LeakyReLU(0.001)
+        
 
     def forward(self, x):
 
@@ -77,4 +83,26 @@ class ECG_CNN(nn.Module):
         x = self.dropout(x)
 
         x = self.fc3(x)
+        return x
+
+    def get_conv_output(self, x):
+        x = self.conv2(x)
+        x = self.pool2(x)
+        x = self.bn2(x)
+        x = self.leaky_relu(x)
+
+        x = self.conv3(x)
+        x = self.pool3(x)
+        x = self.bn3(x)
+        x = self.leaky_relu(x)
+
+        x = self.conv4(x)
+        x = self.pool4(x)
+        x = self.bn4(x)
+        x = self.leaky_relu(x)
+
+        x = self.conv5(x)
+        x = self.pool5(x)
+        x = self.bn5(x)
+        x = self.leaky_relu(x)
         return x

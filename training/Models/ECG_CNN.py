@@ -2,7 +2,7 @@ import torch.nn as nn
 import torch
 
 class ECG_CNN(nn.Module):
-    def __init__(self, input_shape):
+    def __init__(self, input_shape=(1, 5000,)):
         super(ECG_CNN, self).__init__()
 
 

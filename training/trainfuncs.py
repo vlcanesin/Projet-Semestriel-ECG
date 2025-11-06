@@ -177,6 +177,10 @@ def cross_validate(X, y, model_class, model_params=None, k=5, groups=None, strat
         X_train, y_train = X[train_idx], y[train_idx]
         X_valid, y_valid = X[valid_idx], y[valid_idx]
 
+        norm = Normalizer(X_train)
+        X_train = norm.transform(X_train)
+        X_valid = norm.transform(X_valid)
+
         # Initialize new model and optimizer
         model = model_class(**(model_params or {})).to(device)
         optimizer = optimizer_class(model.parameters(), **(optimizer_params or {}))

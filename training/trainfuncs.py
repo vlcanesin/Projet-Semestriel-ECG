@@ -51,8 +51,6 @@ def train_validation(model, X_train, y_train, X_valid, y_valid, batch_size=32, e
         A dictionary with lists of loss histories.
     """
 
-    device = torch.device(device) if torch.cuda.is_available() else torch.device("cpu")
-
     model.to(device)
     X_train, y_train = X_train.to(device), y_train.to(device)
     X_valid, y_valid = X_valid.to(device), y_valid.to(device)
@@ -155,7 +153,6 @@ def cross_validate(X, y, model_class, model_params=None, k=5, groups=None, strat
     dict
         A dictionary with lists of fold-wise histories.
     """
-    device = torch.device(device) if torch.cuda.is_available() else torch.device("cpu")
 
     if stratified:
         if groups is not None:

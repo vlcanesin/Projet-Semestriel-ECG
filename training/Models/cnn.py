@@ -45,3 +45,5 @@ class CNN(nn.Module):
         x = self.fc(x)
         x = self.act_out(x)
         return x
+    
+    

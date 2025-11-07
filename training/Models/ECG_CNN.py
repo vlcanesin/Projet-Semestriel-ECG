@@ -40,6 +40,8 @@ class ECG_CNN(nn.Module):
         self.fc1 = nn.Linear(flattened_size, 128)
         self.fc2 = nn.Linear(128, 64)
         self.fc3 = nn.Linear(64, 2)
+        self.act_out = nn.Sigmoid()
+        
 
         
 
@@ -83,6 +85,7 @@ class ECG_CNN(nn.Module):
         x = self.dropout(x)
 
         x = self.fc3(x)
+        x = self.act_out(x)
         return x
 
     def get_conv_output(self, x):

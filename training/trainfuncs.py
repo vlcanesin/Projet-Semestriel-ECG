@@ -60,7 +60,7 @@ def train_validation(model, X_train, y_train, X_valid, y_valid, batch_size=32, e
     train_loader = DataLoader(TensorDataset(X_train, y_train), batch_size=batch_size, shuffle=True)
     valid_loader = DataLoader(TensorDataset(X_valid, y_valid), batch_size=batch_size, shuffle=False)
 
-    history = {'train_loss': [], 'valid_loss': [], 'train_score': [], 'valid_score': []}
+    history = {'train_loss': [], 'valid_loss': [], 'train_score': [], 'valid_score': [], 'train_preds': [], 'valid_preds': []}
 
     for epoch in range(epochs):
         # ---------- Training ----------
@@ -80,7 +80,8 @@ def train_validation(model, X_train, y_train, X_valid, y_valid, batch_size=32, e
             optimizer.step()
 
             train_loss += loss.item()
-            train_score += score.item()
+            # normalize for metrics such as the accuracy
+            train_score += score.item() * (X_batch.shape[0] / X_train.shape[0])  
 
         # ---------- Validation ----------
         model.eval()
@@ -94,7 +95,8 @@ def train_validation(model, X_train, y_train, X_valid, y_valid, batch_size=32, e
                 score = metric(preds, y_batch)
 
                 valid_loss += loss.item()
-                valid_score += score.item()
+                # normalize for metrics such as the accuracy
+                valid_score += score.item() * (X_batch.shape[0] / X_train.shape[0])  
 
         # ---------- Logging ----------
         history['train_loss'].append(train_loss)

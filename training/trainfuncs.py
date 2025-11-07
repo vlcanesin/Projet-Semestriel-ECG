@@ -96,7 +96,7 @@ def train_validation(model, X_train, y_train, X_valid, y_valid, batch_size=32, e
 
                 valid_loss += loss.item()
                 # normalize for metrics such as the accuracy
-                valid_score += score.item() * (X_batch.shape[0] / X_train.shape[0])  
+                valid_score += score.item() * (X_batch.shape[0] / X_valid.shape[0])  
 
         # ---------- Logging ----------
         history['train_loss'].append(train_loss)

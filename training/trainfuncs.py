@@ -17,8 +17,49 @@ class Normalizer():
         other_data = (other_data - self.mean) / self.std
         return other_data
 
+class EarlyStoppingCallback:
+    def __init__(self, patience=5, min_delta=0.0):
+        self.patience = patience
+        self.min_delta = min_delta
+        self.best_loss = float('inf')
+        self.counter = 0
+        self.early_stop = False
+
+    def __call__(self, current_loss):
+        if current_loss < self.best_loss - self.min_delta:
+            self.best_loss = current_loss
+            self.counter = 0
+        else:
+            self.counter += 1
+            if self.counter >= self.patience:
+                self.early_stop = True
+
+
+class ReduceLROnPlateauCallback:
+    def __init__(self, optimizer, mode='min', factor=0.1, patience=10, threshold=1e-4, threshold_mode='rel', cooldown=0, min_lr=0, eps=1e-8):
+        """
+        A callable wrapper around torch.optim.lr_scheduler.ReduceLROnPlateau.
+        """
+        self.scheduler = torch.optim.lr_scheduler.ReduceLROnPlateau(
+            optimizer, mode=mode, factor=factor, patience=patience,
+            threshold=threshold, threshold_mode=threshold_mode, 
+            cooldown=cooldown, min_lr=min_lr, eps=eps
+        )
+
+    def __call__(self, metric_value):
+        """
+        Makes the scheduler callable, so you can use it like:
+            scheduler_callback(val_loss)
+        """
+        self.scheduler.step(metric_value)
+
+    def get_lr(self):
+        """Returns the current learning rates."""
+        return [group['lr'] for group in self.scheduler.optimizer.param_groups]
+
 def train_validation(model, X_train, y_train, X_valid, y_valid, batch_size=32, epochs=20,
-                     criterion=None, optimizer=None, metric=None, device=None, verbose=False):
+                     criterion=None, optimizer=None, metric=None, normalize=True, callbacks=None,
+                     device=None, verbose=False):
     """
     Train and validate a Pytorch model given a dataset split.
 
@@ -40,6 +81,10 @@ def train_validation(model, X_train, y_train, X_valid, y_valid, batch_size=32, e
         Optimizer instance.
     metric : callable
         Metric function (e.g. accuracy).
+    normalize : bool
+        Whether to normalize the input features.
+    callbacks : list of callables
+        List of callback functions to call at the end of each epoch.
     device : str or torch.device
         Device ('cuda' or 'cpu').
     verbose : bool
@@ -55,20 +100,33 @@ def train_validation(model, X_train, y_train, X_valid, y_valid, batch_size=32, e
     X_train, y_train = X_train.to(device), y_train.to(device)
     X_valid, y_valid = X_valid.to(device), y_valid.to(device)
 
+    if normalize:
+        if verbose:
+            print("Normalizing data...")
+        norm = Normalizer(X_train)
+        X_train = norm.transform(X_train)
+        X_valid = norm.transform(X_valid)
+
     train_loader = DataLoader(TensorDataset(X_train, y_train), batch_size=batch_size, shuffle=True)
     valid_loader = DataLoader(TensorDataset(X_valid, y_valid), batch_size=batch_size, shuffle=False)
 
     history = {'train_loss': [], 'valid_loss': [], 'train_score': [], 'valid_score': [], 'train_preds': [], 'valid_preds': []}
+    if callbacks:
+        for callback in callbacks:
+            # Track learning rate history if ReduceLROnPlateauCallback is used
+            if isinstance(callback, ReduceLROnPlateauCallback):
+                history['lr'] = []
+
+    # Get model output dimension for storing predictions
+    output_dim = model(X_train[:1]).shape[1]
 
     for epoch in range(epochs):
         # ---------- Training ----------
         model.train()
         train_loss = 0.0
         train_score = 0.0
-
+        train_preds_epoch = torch.empty((0, output_dim), device='cpu')
         for X_batch, y_batch in tqdm(train_loader, desc=f"Epoch {epoch+1}", leave=False):
-            X_batch, y_batch = X_batch.to(device), y_batch.to(device)
-
             optimizer.zero_grad()
             preds = model(X_batch)
             loss = criterion(preds, y_batch)
@@ -77,41 +135,74 @@ def train_validation(model, X_train, y_train, X_valid, y_valid, batch_size=32, e
             loss.backward()
             optimizer.step()
 
-            train_loss += loss.item()
-            # normalize for metrics such as the accuracy
-            train_score += score.item() * (X_batch.shape[0] / X_train.shape[0])  
+            # normalize to enable comparison between training and validation metrics
+            train_loss += loss.item() * X_batch.size(0)
+            train_score += score.item() * X_batch.size(0)
+            train_preds_epoch = torch.cat((train_preds_epoch, preds.detach().cpu()), dim=0)
+
+        train_loss /= len(train_loader.dataset)
+        train_score /= len(train_loader.dataset)
 
         # ---------- Validation ----------
         model.eval()
         valid_loss = 0.0
         valid_score = 0.0
+        valid_preds_epoch = torch.empty((0, output_dim), device='cpu')
         with torch.no_grad():
             for X_batch, y_batch in valid_loader:
-                X_batch, y_batch = X_batch.to(device), y_batch.to(device)
                 preds = model(X_batch)
                 loss = criterion(preds, y_batch)
                 score = metric(preds, y_batch)
 
-                valid_loss += loss.item()
-                # normalize for metrics such as the accuracy
-                valid_score += score.item() * (X_batch.shape[0] / X_valid.shape[0])  
+                # normalize to enable comparison between training and validation metrics
+                valid_loss += loss.item() * X_batch.size(0)
+                valid_score += score.item() * X_batch.size(0) 
+                valid_preds_epoch = torch.cat((valid_preds_epoch, preds.detach().cpu()), dim=0)
+
+        valid_loss /= len(valid_loader.dataset)
+        valid_score /= len(valid_loader.dataset)
 
         # ---------- Logging ----------
         history['train_loss'].append(train_loss)
         history['train_score'].append(train_score)
         history['valid_loss'].append(valid_loss)
         history['valid_score'].append(valid_score)
-
+        history['train_preds'].append(train_preds_epoch)
+        history['valid_preds'].append(valid_preds_epoch)
+        if callbacks:
+            for callback in callbacks:
+                if isinstance(callback, ReduceLROnPlateauCallback):
+                    history['lr'].append(callback.get_lr())
+    
         if verbose:
             print(f"Epoch {epoch+1:03}/{epochs} | "
                 f"Train Loss: {train_loss:.4f} | Train Score: {train_score:.4f} | "
-                f"Valid Loss: {valid_loss:.4f} | Valid Score: {valid_score:.4f}")
+                f"Valid Loss: {valid_loss:.4f} | Valid Score: {valid_score:.4f}", end='')
+            if callbacks:
+                for callback in callbacks:
+                    if isinstance(callback, EarlyStoppingCallback):
+                        print(f" | ES Counter: {callback.counter}", end='')
+                    if isinstance(callback, ReduceLROnPlateauCallback):
+                        print(f" | LR: {callback.get_lr()}", end='')
+            print()
+
+        # ---------- Callbacks ----------
+        if callbacks:
+            for callback in callbacks:
+                if isinstance(callback, EarlyStoppingCallback):
+                    callback(valid_loss)
+                    if callback.early_stop:
+                        if verbose:
+                            print("Early stopping triggered.")
+                        return history
+                elif isinstance(callback, ReduceLROnPlateauCallback):
+                    callback(valid_loss)
 
     return history
 
 def cross_validate(X, y, model_class, model_params=None, k=5, groups=None, stratified=False, batch_size=32, epochs=20,
-                   criterion=None, optimizer_class=None, optimizer_params=None,
-                   metric=None, device=None, verbose=False):
+                   criterion=None, optimizer_class=None, optimizer_params=None, metric=None, callbacks=None,
+                   device=None, verbose=False):
     """
     Perform k-fold cross-validation for a PyTorch model.
 
@@ -143,6 +234,8 @@ def cross_validate(X, y, model_class, model_params=None, k=5, groups=None, strat
         Parameters to pass when initializing the optimizer.
     metric : callable
         Metric function (e.g. accuracy).
+    callbacks : list of callables
+        List of callback functions to call at the end of each epoch.
     device : str or torch.device
         Device ('cuda' or 'cpu').
     verbose : bool
@@ -176,10 +269,6 @@ def cross_validate(X, y, model_class, model_params=None, k=5, groups=None, strat
         X_train, y_train = X[train_idx], y[train_idx]
         X_valid, y_valid = X[valid_idx], y[valid_idx]
 
-        norm = Normalizer(X_train)
-        X_train = norm.transform(X_train)
-        X_valid = norm.transform(X_valid)
-
         # Initialize new model and optimizer
         model = model_class(**(model_params or {})).to(device)
         optimizer = optimizer_class(model.parameters(), **(optimizer_params or {}))
@@ -187,7 +276,8 @@ def cross_validate(X, y, model_class, model_params=None, k=5, groups=None, strat
         # Training loop per fold
         history = train_validation(
             model, X_train, y_train, X_valid, y_valid, batch_size=batch_size, epochs=epochs,
-            criterion=criterion, optimizer=optimizer, metric=metric, device=device, verbose=verbose
+            criterion=criterion, optimizer=optimizer, metric=metric, normalize=True, callbacks=callbacks,
+            device=device, verbose=verbose
         )
         histories.append(history)
 

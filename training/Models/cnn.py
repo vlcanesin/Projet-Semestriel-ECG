@@ -1,49 +1,49 @@
+import torch
 import torch.nn as nn
 import torch.nn.functional as F
 
 class CNN(nn.Module):
-    def __init__(self):
+    def __init__(self, input_shape=(1, 5000,)):
         super().__init__() #note: super refers to nn.Module
 
         #note: nn.Sequential creates a block
-        self.block1 = nn.Sequential(
-            nn.Conv1d(in_channels=1, out_channels=16, kernel_size=5, padding=2),
-            nn.BatchNorm1d(num_features=16),
-            nn.ReLU(), #note: ReLU makes the neural network non-linear
-            nn.MaxPool1d(kernel_size=2)
-        )
 
-        self.block2 = nn.Sequential(
-            nn.Conv1d(in_channels=16, out_channels=32, kernel_size=5, padding=2),
-            nn.BatchNorm1d(num_features=32),
-            nn.ReLU(),
-            nn.MaxPool1d(kernel_size=2),
-        )
+        self.conv1 = nn.Conv1d(in_channels=1, out_channels=16, kernel_size=5, padding=2)
+        self.pool1 = nn.MaxPool1d(2, 2)
+        self.dropout1 = nn.Dropout(0.5)
 
-        self.block3 = nn.Sequential(
-            nn.Conv1d(in_channels=32, out_channels=64, kernel_size=5, padding=2),
-            nn.BatchNorm1d(num_features=64),
-            nn.ReLU(),
-            nn.MaxPool1d(kernel_size=2),
-        )
-        self.dropout = nn.Dropout(0.5)
+        self.conv2 = nn.Conv1d(in_channels=16, out_channels=32, kernel_size=5, padding=2)
+        self.pool2 = nn.MaxPool1d(2, 2)
+        self.dropout2 = nn.Dropout(0.5)
+        
+        self.conv3 = nn.Conv1d(in_channels=32, out_channels=64, kernel_size=5, padding=2)
+        self.pool3 = nn.MaxPool1d(2, 2)
+        self.dropout3 = nn.Dropout(0.5)
 
-        self.lstm = nn.LSTM(input_size=64, hidden_size=32, batch_first=True) #note: LSTM is a type of RNN layer that is good for sequence data
-        self.fc = nn.Linear(32, 2)
-        self.act_out = nn.Sigmoid()
+        self.fc1 = nn.LazyLinear(128)
+        self.norm1 = nn.BatchNorm1d(128)
+        self.fc2 = nn.Linear(128, 64)
+        self.norm2 = nn.BatchNorm1d(64)
+        self.fc3 = nn.Linear(64, 2)
+        self.norm3 = nn.BatchNorm1d(2)
 
         #self.fc = nn.Linear(64*312, 2) #note: 625 = 5000/2/2/2 and fc corresponds to fully connected/dense layer
 
     def forward(self, x):
-        x = self.block1(x)
-        x = self.block2(x)
-        x = self.block3(x)
-        x = x.permute(0, 2, 1)
-        x, _ = self.lstm(x)
-        x = x[:, -1, :]        
-        x = self.dropout(x)
-        x = self.fc(x)
-        x = self.act_out(x)
+        x = F.relu(self.conv1(x))
+        x = self.pool1(x)
+        x = self.dropout1(x)
+        x = F.relu(self.conv2(x))
+        x = self.pool2(x)
+        x = self.dropout2(x)
+        x = F.relu(self.conv3(x))
+        x = self.pool3(x)
+        x = self.dropout3(x)
+
+        x = torch.flatten(x, 1)  
+        x = F.relu(self.fc1(x))
+        x = F.relu(self.fc2(x))
+        x = torch.sigmoid(self.fc3(x)) 
         return x
     
     

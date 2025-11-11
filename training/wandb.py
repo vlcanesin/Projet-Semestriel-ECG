@@ -26,11 +26,23 @@ def train_with_cv(project_name, X, y, model_class, criterion, optimizer_class, m
         verbose=False,
     )
 
+    # Log training history
+    for fold_idx, history in enumerate(histories):
+        for epoch in range(len(history["train_loss"])):
+            metrics = {
+                "fold": fold_idx,
+                "epoch": epoch,
+                "train_loss": history["train_loss"][epoch],
+                "valid_loss": history["valid_loss"][epoch],
+                "train_score": history["train_score"][epoch],
+                "valid_score": history["valid_score"][epoch],
+            }
+            wandb.log(metrics)
+
     # Log final metrics
     wandb.log({
-        "histories": histories,
-        "train_loss": summary["train_loss"],
-        "valid_loss": summary["valid_loss"],
-        "train_score": summary["train_score"],
-        "valid_score": summary["valid_score"],
+        "train_loss_summary": summary["train_loss"],
+        "valid_loss_summary": summary["valid_loss"],
+        "train_score_summary": summary["train_score"],
+        "valid_score_summary": summary["valid_score"],
     })

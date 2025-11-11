@@ -50,4 +50,4 @@ if __name__ == "__main__":
     sweep_id = wandb.sweep(sweep_config, project=project_name)
 
     # Launch agent
-    wandb.agent(sweep_id, function=lambda: train_with_cv(project_name, X, y, make_regression_model, loss_fn, optimizer_class, loss_fn), count=20)
+    wandb.agent(sweep_id, function=lambda: train_with_cv(project_name, X, y, make_regression_model, loss_fn, optimizer_class, loss_fn), count=5)

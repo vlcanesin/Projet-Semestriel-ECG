@@ -4,18 +4,9 @@ from sklearn.model_selection import KFold, StratifiedKFold, GroupKFold, Stratifi
 import numpy as np
 from tqdm import tqdm
 
-class Normalizer():
-    def __init__(self, data):
-        self.mean = torch.mean(data)
-        self.std = torch.std(data)
-
-    def fit(self, new_data):
-        self.mean = torch.mean(new_data)
-        self.std = torch.std(new_data)
-
-    def transform(self, other_data):
-        other_data = (other_data - self.mean) / self.std
-        return other_data
+def normalize_ecg_data(data: torch.Tensor) -> torch.Tensor :
+    """ Normalizes ECG data in the format (n_ECGs, n_channels, ECG_data) sample by sample """
+    return (data - data.mean(dim=-1, keepdim=True)) / data.std(dim=-1, keepdim=True)
 
 class EarlyStoppingCallback:
     def __init__(self, patience=5, min_delta=0.0):
@@ -58,7 +49,7 @@ class ReduceLROnPlateauCallback:
         return [group['lr'] for group in self.scheduler.optimizer.param_groups]
 
 def train_validation(model, X_train, y_train, X_valid, y_valid, batch_size=32, epochs=20,
-                     criterion=None, optimizer=None, metric=None, normalize=True, callbacks=None,
+                     criterion=None, optimizer=None, metric=None, normalize_per_sample=True, callbacks=None,
                      device=None, verbose=False):
     """
     Train and validate a Pytorch model given a dataset split.
@@ -81,7 +72,7 @@ def train_validation(model, X_train, y_train, X_valid, y_valid, batch_size=32, e
         Optimizer instance.
     metric : callable
         Metric function (e.g. accuracy).
-    normalize : bool
+    normalize_per_sample : bool
         Whether to normalize the input features.
     callbacks : list of callables
         List of callback functions to call at the end of each epoch.
@@ -100,12 +91,11 @@ def train_validation(model, X_train, y_train, X_valid, y_valid, batch_size=32, e
     X_train, y_train = X_train.to(device), y_train.to(device)
     X_valid, y_valid = X_valid.to(device), y_valid.to(device)
 
-    if normalize:
+    if normalize_per_sample:
         if verbose:
             print("Normalizing data...")
-        norm = Normalizer(X_train)
-        X_train = norm.transform(X_train)
-        X_valid = norm.transform(X_valid)
+        X_train = normalize_ecg_data(X_train)
+        X_valid = normalize_ecg_data(X_valid)
 
     train_loader = DataLoader(TensorDataset(X_train, y_train), batch_size=batch_size, shuffle=True)
     valid_loader = DataLoader(TensorDataset(X_valid, y_valid), batch_size=batch_size, shuffle=False)
@@ -276,7 +266,7 @@ def cross_validate(X, y, model_class, model_params=None, k=5, groups=None, strat
         # Training loop per fold
         history = train_validation(
             model, X_train, y_train, X_valid, y_valid, batch_size=batch_size, epochs=epochs,
-            criterion=criterion, optimizer=optimizer, metric=metric, normalize=True, callbacks=callbacks,
+            criterion=criterion, optimizer=optimizer, metric=metric, normalize_per_sample=True, callbacks=callbacks,
             device=device, verbose=verbose
         )
         histories.append(history)

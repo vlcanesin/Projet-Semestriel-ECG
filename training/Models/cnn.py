@@ -8,15 +8,15 @@ class CNN(nn.Module):
 
         #note: nn.Sequential creates a block
 
-        self.conv1 = nn.Conv1d(in_channels=1, out_channels=16, kernel_size=5, padding=2)
+        self.conv1 = nn.Conv1d(in_channels=1, out_channels=16, kernel_size=21, padding=2)
         self.pool1 = nn.MaxPool1d(2, 2)
         self.dropout1 = nn.Dropout(0.5)
 
-        self.conv2 = nn.Conv1d(in_channels=16, out_channels=32, kernel_size=5, padding=2)
+        self.conv2 = nn.Conv1d(in_channels=16, out_channels=32, kernel_size=21, padding=2)
         self.pool2 = nn.MaxPool1d(2, 2)
         self.dropout2 = nn.Dropout(0.5)
         
-        self.conv3 = nn.Conv1d(in_channels=32, out_channels=64, kernel_size=5, padding=2)
+        self.conv3 = nn.Conv1d(in_channels=32, out_channels=64, kernel_size=21, padding=2)
         self.pool3 = nn.MaxPool1d(2, 2)
         self.dropout3 = nn.Dropout(0.5)
 

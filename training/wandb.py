@@ -1,6 +1,7 @@
 import wandb
 import torch
 from training.trainfuncs import cross_validate
+from training.trainfuncs import train_validation
 
 def train_with_cv(project_name, X, y, model_class, criterion, optimizer_class, metric):
     # Initialize W&B run
@@ -45,4 +46,44 @@ def train_with_cv(project_name, X, y, model_class, criterion, optimizer_class, m
         "valid_loss_summary": summary["valid_loss"],
         "train_score_summary": summary["train_score"],
         "valid_score_summary": summary["valid_score"],
+    })
+
+def train(project_name, X_train_t, y_train_t, X_val_t, y_val_t, model_class, criterion, optimizer_class, metric):
+    # Initialize W&B run
+    wandb.init(project=project_name)
+
+    config = wandb.config  # access hyperparameters
+    optimizer_params = {"lr": config.lr}
+
+    model = model_class()
+    optimizer = optimizer_class(model.parameters(), **(optimizer_params or {}))
+
+    # Run cross-validation
+    histories = train_validation(model, 
+        X_train_t, y_train_t, X_val_t, y_val_t,
+        epochs=100,
+        criterion=criterion, 
+        optimizer=optimizer,
+        metric = metric,
+        verbose=True)
+
+    # Log training history
+    for fold_idx, history in enumerate(histories):
+        for epoch in range(len(history["train_loss"])):
+            metrics = {
+                "fold": fold_idx,
+                "epoch": epoch,
+                "train_loss": history["train_loss"][epoch],
+                "valid_loss": history["valid_loss"][epoch],
+                "train_score": history["train_score"][epoch],
+                "valid_score": history["valid_score"][epoch],
+            }
+            wandb.log(metrics)
+
+    # Log final metrics
+    wandb.log({
+        "train_loss_summary": histories["train_loss"],
+        "valid_loss_summary": histories["valid_loss"],
+        "train_score_summary": histories["train_score"],
+        "valid_score_summary": histories["valid_score"],
     })

@@ -15,7 +15,7 @@ def train_with_cv(project_name, X, y, model_class, criterion, optimizer_class, m
         X, y, model_class,
         model_params=config.model_params,
         k=config.k_folds,
-        groups=config.groups,
+        groups=None if config.groups == "none" else config.groups,
         stratified=config.stratified,
         batch_size=config.batch_size,
         epochs=config.epochs,

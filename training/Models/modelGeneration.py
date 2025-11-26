@@ -77,7 +77,9 @@ class VGG_RNN(nn.Module):
             # reprojection pour le bloc suivant
             next_c = initial_kernel_amount
             next_l = concat_flat_dim // next_c
+            print(concat_flat_dim, next_c * next_l)
             self.reprojections.append(nn.Linear(concat_flat_dim, next_c * next_l))
+            print("begin")  # doesn't reach: nn.Linear is too large (85k x 85k)
 
             # update pour le bloc suivant
             in_channels = next_c
@@ -153,8 +155,9 @@ class VGG_RNN(nn.Module):
 if __name__ == "__main__":
     # Exemple avec attention head
     attn = nn.MultiheadAttention(embed_dim=32, num_heads=4, batch_first=True)
-    model = VGG_RNN(input_channels=1, num_classes=10, seq_len=256,
+    model = VGG_RNN(input_channels=1, num_classes=2, seq_len=5000, depth=1, block_depth=1,
                     attention_head=attn)
-    x = torch.randn(8, 1, 256)
+    print(model)
+    x = torch.randn(32, 1, 5000)
     y = model(x)
-    print(y.shape)  # [8, 10]
+    print(y.shape)  # [32, 1]

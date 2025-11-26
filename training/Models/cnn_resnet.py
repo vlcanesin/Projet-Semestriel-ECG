@@ -48,11 +48,12 @@ class CNN_Res(nn.Module):
 
         self.resblock4 = BlockResiduel(channels=128)
 
-        self.fc1 = nn.Linear(128 * (X_train.shape[2] // 16), 256)
-        self.drop1 = nn.Dropout(p=0.5)
+        # 5000 = X_train.shape[2]
+        self.fc1 = nn.Linear(128 * (5000 // 16), 256)
+        self.drop1 = nn.Dropout(p=0.3)
 
         self.fc2 = nn.Linear(256, 64)
-        self.drop2 = nn.Dropout(p=0.5)
+        self.drop2 = nn.Dropout(p=0.3)
         self.fc3 = nn.Linear(64, 2)
 
     def forward(self, x):

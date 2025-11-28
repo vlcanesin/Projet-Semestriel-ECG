@@ -13,6 +13,18 @@ class to create some VGG with potential residual link :
         - growing factor (float) : the way the amount of kernel will augment for each depth of a block 
         - mlp_widths ([int]) : the widths of the MLP decision head 
         - residual (bool) : if there are some residual link in between blocks 
+
+            | Hyperparam            | Limite safe approximative |
+            | --------------------- | ------------------------- |
+            | depth                 | 3–4                       |
+            | block_depth           | 3–5                       |
+            | initial_kernel_amount | 32–64                     |
+            | growing_factor        | 1.5–2.0                   |
+            | attention heads       | 4–8                       |
+
+            Just to avoid too big models
+            depth * block_depth should be <= 12
+
 """
 class VGG_RNN(nn.Module):
     def __init__(self,
@@ -25,7 +37,8 @@ class VGG_RNN(nn.Module):
                  growing_factor=2.0,
                  mlp_widths=[512, 256],
                  residual=True,
-                 attention_head=None
+                 attention_head=None,
+                 limit = 1e7
     ):
         super().__init__()
 
@@ -38,14 +51,13 @@ class VGG_RNN(nn.Module):
 
         self.blocks = nn.ModuleList()
         self.reprojections = nn.ModuleList()
-
+        self.limit = limit
         in_channels = input_channels
         in_length = seq_len
 
         # === BUILD BLOCKS ===
         for d in range(depth):
             block_layers = nn.ModuleList()
-            # chaque bloc repart à initial_kernel_amount
             c = initial_kernel_amount
 
             # première conv du bloc
@@ -57,7 +69,6 @@ class VGG_RNN(nn.Module):
             current_c = c
             current_l = in_length // 2
 
-            # croissance interne du bloc
             for b in range(1, block_depth):
                 next_c = int(current_c * growing_factor)
                 block_layers.append(nn.Conv1d(current_c, next_c, kernel_size=3, padding=1))
@@ -69,21 +80,15 @@ class VGG_RNN(nn.Module):
 
             self.blocks.append(block_layers)
 
-            # --- calcul taille flatten + concat pour reproject ---
-            block_flat_dim = current_c * current_l
-            input_flat_dim = in_channels * in_length
-            concat_flat_dim = block_flat_dim + input_flat_dim
-
-            # reprojection pour le bloc suivant
+            # --- concat channels + conv1x1 pour reproject ---
             next_c = initial_kernel_amount
-            next_l = concat_flat_dim // next_c
-            print(concat_flat_dim, next_c * next_l)
-            self.reprojections.append(nn.Linear(concat_flat_dim, next_c * next_l))
-            print("begin")  # doesn't reach: nn.Linear is too large (85k x 85k)
+            self.reprojections.append(
+                nn.Conv1d(current_c + in_channels, next_c, kernel_size=1)
+            )
 
             # update pour le bloc suivant
             in_channels = next_c
-            in_length = next_l
+            in_length = current_l
 
         # === CALCUL AUTOMATIQUE TAILLE MLP ===
         dummy = torch.zeros(1, input_channels, seq_len)
@@ -92,15 +97,15 @@ class VGG_RNN(nn.Module):
             residual = out
             for layer in block:
                 out = layer(out)
-            # concat skip
-            out_f = out.flatten(start_dim=1)
-            res_f = residual.flatten(start_dim=1)
-            concat = torch.cat([out_f, res_f], dim=1)
-            proj = reproject(concat)
-            B = proj.size(0)
-            next_c = initial_kernel_amount
-            next_l = proj.size(1) // next_c
-            out = proj.reshape(B, next_c, next_l)
+            # concat skip avec alignement temporel
+            L_out = out.size(-1)
+            L_res = residual.size(-1)
+            if L_res != L_out:
+                residual_aligned = F.interpolate(residual, size=L_out, mode='linear', align_corners=False if L_res>1 and L_out>1 else None)
+            else:
+                residual_aligned = residual
+            concat = torch.cat([out, residual_aligned], dim=1)
+            out = reproject(concat)
 
         # attention
         if attention_head is not None:
@@ -120,6 +125,9 @@ class VGG_RNN(nn.Module):
         mlp.append(nn.Linear(prev, num_classes))
         self.decision_head = nn.Sequential(*mlp)
 
+        if self.get_num_parameters() > self.limit:
+            print(f"Warning: The model has more than {self.limit} parameters ({self.get_num_parameters()})")
+
 
     def forward(self, x):
         B = x.size(0)
@@ -130,15 +138,15 @@ class VGG_RNN(nn.Module):
             # CNN forward
             for layer in block:
                 out = layer(out)
-            # flatten + concat si résiduel
-            out_f = out.flatten(start_dim=1)
-            res_f = residual.flatten(start_dim=1)
-            concat = torch.cat([out_f, res_f], dim=1)
-            # reprojection
-            proj = reproject(concat)
-            next_c = self.initial_kernel_amount
-            next_l = proj.size(1) // next_c
-            out = proj.reshape(B, next_c, next_l)
+            # concat skip avec alignement temporel
+            L_out = out.size(-1)
+            L_res = residual.size(-1)
+            if L_res != L_out:
+                residual_aligned = F.interpolate(residual, size=L_out, mode='linear', align_corners=False if L_res>1 and L_out>1 else None)
+            else:
+                residual_aligned = residual
+            concat = torch.cat([out, residual_aligned], dim=1)
+            out = reproject(concat)
 
         # attention
         if self.attention_head is not None:
@@ -151,13 +159,24 @@ class VGG_RNN(nn.Module):
         out = self.decision_head(out)
         return out
 
+        if self.attention_head is not None:
+            out = out.permute(0, 2, 1)  # (B, C, L) -> (B, L, C)
+            out = self.attention_head(out, out, out)[0]  # self-attention
+            out = out.permute(0, 2, 1)  # back to (B, C, L)
+
+        embedding_size = out.flatten(start_dim=1).shape[1]
+        return embedding_size
+
+    def get_num_parameters(self):
+        return sum(p.numel() for p in self.parameters() if p.requires_grad)
+
 
 if __name__ == "__main__":
     # Exemple avec attention head
     attn = nn.MultiheadAttention(embed_dim=32, num_heads=4, batch_first=True)
-    model = VGG_RNN(input_channels=1, num_classes=2, seq_len=5000, depth=1, block_depth=1,
+    model = VGG_RNN(input_channels=1, num_classes=2, seq_len=5000, depth=4, block_depth=3,
                     attention_head=attn)
     print(model)
     x = torch.randn(32, 1, 5000)
     y = model(x)
-    print(y.shape)  # [32, 1]
+    print(y.shape)  # [32, 2]

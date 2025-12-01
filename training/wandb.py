@@ -1,5 +1,6 @@
 import wandb
 import torch
+import numpy as np
 from training.trainfuncs import cross_validate
 from training.trainfuncs import train_validation
 
@@ -27,18 +28,32 @@ def train_with_cv(project_name, X, y, model_class, criterion, optimizer_class, m
         verbose=False,
     )
 
-    # Log training history
-    for fold_idx, history in enumerate(histories):
-        for epoch in range(len(history["train_loss"])):
-            metrics = {
-                "fold": fold_idx,
-                "epoch": epoch,
-                "train_loss": history["train_loss"][epoch],
-                "valid_loss": history["valid_loss"][epoch],
-                "train_score": history["train_score"][epoch],
-                "valid_score": history["valid_score"][epoch],
-            }
-            wandb.log(metrics)
+    # Right-pad all histories with the last value
+    padded = {
+        "train_loss": [],
+        "valid_loss": [],
+        "train_score": [],
+        "valid_score": [],
+    }
+
+    max_len = max(len(h["train_loss"]) for h in histories)
+
+    for h in histories:
+        for key in padded.keys():
+            padded[key].append(h[key] + [h[key][-1]] * (max_len - len(h[key])))
+
+    # Convert to numpy & compute averages over folds
+    avg_metrics = {
+        key: np.mean(np.array(values), axis=0).tolist()
+        for key, values in padded.items()
+    }
+    for epoch in range(len(avg_metrics["train_loss"])):
+        wandb.log({
+            "train_loss": avg_metrics["train_loss"][epoch],
+            "valid_loss": avg_metrics["valid_loss"][epoch],
+            "train_score": avg_metrics["train_score"][epoch],
+            "valid_score": avg_metrics["valid_score"][epoch]
+        })
 
     # Log final metrics
     wandb.log({

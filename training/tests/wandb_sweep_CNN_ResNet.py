@@ -68,13 +68,13 @@ if __name__ == "__main__":
         "focal_alpha": {"distribution": "uniform", "min": 0.25, "max": 1.0},
         "focal_gamma": {"values": [1, 2, 3, 4]},
         "epochs": {"value": 20},
-        "project_name": {"value": "test-cv-sweep_CNN_Resnet"}
+        "project_name": {"value": "test-cv-sweep_CNN_ResNet"}
         }
     }
 
 
 
-    project_name = "test-cv-sweep_CNN_Resnet"
+    project_name = "test-cv-sweep_CNN_ResNet"
 
     # Create a sweep
     sweep_id = wandb.sweep(sweep_config, project=project_name)

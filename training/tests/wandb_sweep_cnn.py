@@ -66,12 +66,12 @@ if __name__ == "__main__":
         "weight_decay": {"distribution": "log_uniform_values", "min": 1e-6, "max": 1e-2},
         "dropout": {"values": [0.3, 0.4, 0.5, 0.6]},
         "epochs": {"value": 20},
-        "project_name": {"value": "test-cv-sweep_CNN"}
+        "project_name": {"value": "test-cv-sweep_cnn"}
         }
     }
 
 
-    project_name = "test-cv-sweep_CNN"
+    project_name = "test-cv-sweep_cnn"
 
     # Create a sweep
     sweep_id = wandb.sweep(sweep_config, project=project_name)

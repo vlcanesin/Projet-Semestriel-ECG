@@ -78,13 +78,6 @@ if __name__ == "__main__":
         # Dropout raisonnable (CNN peu profond → éviter 0.6)
         "dropout": {"values": [0.2, 0.3, 0.4, 0.5]},
 
-        # Early stopping 
-        "early_patience": {"values": [6, 8, 10, 12]},
-        "early_min_delta": {
-            "distribution": "log_uniform_values",
-            "min": 1e-4,
-            "max": 5e-3
-        },
 
         # Epochs 
         "epochs": {"value": 50},
@@ -93,12 +86,10 @@ if __name__ == "__main__":
     }
 }
 
-
-
     project_name = "test-cv-sweep_cnn"
 
     # Create a sweep
     sweep_id = wandb.sweep(sweep_config, project=project_name)
 
     # Launch agent
-    wandb.agent(sweep_id, function=lambda: train(project_name, X_train_t, y_train_t, X_val_t, y_val_t, CNN, loss_fn, optimizer_class, metric_fn, [EarlyStoppingCallback(patience=wandb.config.early_patience,min_delta=wandb.config.early_min_delta)]), count=30)
+    wandb.agent(sweep_id, function=lambda: train(project_name, X_train_t, y_train_t, X_val_t, y_val_t, CNN, loss_fn, optimizer_class, metric_fn, [EarlyStoppingCallback(patience=8,min_delta=0.001)]), count=30)

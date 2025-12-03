@@ -98,4 +98,4 @@ if __name__ == "__main__":
     sweep_id = wandb.sweep(sweep_config, project=project_name)
 
     # Launch agent
-    wandb.agent(sweep_id, function=lambda: train(project_name, X_train_t, y_train_t, X_val_t, y_val_t, ECG_CNN, loss_fn, optimizer_class, metric_fn, [EarlyStoppingCallback(patience=5, delta=0.01)]), count=30)
+    wandb.agent(sweep_id, function=lambda: train(project_name, X_train_t, y_train_t, X_val_t, y_val_t, ECG_CNN, loss_fn, optimizer_class, metric_fn, [EarlyStoppingCallback(patience=5, min_delta=0.01)]), count=30)

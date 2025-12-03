@@ -1,0 +1,78 @@
+import torch
+import torch.nn as nn
+import torch.optim as optim
+import sys, os
+import wandb
+from training.trainfuncs import EarlyStoppingCallback
+from training.wandb import train_with_cv, train
+from training.tests.utils import make_regression_model
+import pandas as pd
+from sklearn.preprocessing import LabelEncoder
+from training.Models.CNN_att_gru_task5 import ECG_att
+
+
+if __name__ == "__main__":
+    torch.manual_seed(42)
+
+    # Add project root to the path (resolve import issues)
+    project_root = os.path.abspath(os.path.join(os.getcwd(), '.'))
+    if project_root not in sys.path:
+        sys.path.insert(0, project_root)
+
+    # Données
+    X_train_df = pd.read_csv('data/task3_train_patient.csv')
+    X_val_df   = pd.read_csv('data/task3_val_patient.csv')
+    X_test_df  = pd.read_csv('data/task3_test_patient.csv')
+
+    print(X_test_df)
+
+    # Séparer X et y
+    label_encoder = LabelEncoder()
+    label_encoder.fit(pd.concat([X_train_df['class'], X_val_df['class'], X_test_df['class']]))
+
+    y_train = label_encoder.transform(X_train_df['class'])
+    y_val   = label_encoder.transform(X_val_df['class'])
+    y_test  = label_encoder.transform(X_test_df['class'])
+
+    X_train_df = X_train_df.drop(columns=['class','patient_id', 'patient_original_id', 'sex','age','height','weight','treatment','value', 'split'])
+    X_val_df   = X_val_df.drop(columns=['class','patient_id', 'patient_original_id','sex','age','height','weight','treatment','value', 'split'])
+    X_test_df  = X_test_df.drop(columns=['class','patient_id', 'patient_original_id','sex','age','height','weight','treatment','value', 'split'])
+
+    X_train_t = torch.tensor(X_train_df.values, dtype=torch.float32).unsqueeze(1)
+    X_val_t   = torch.tensor(X_val_df.values, dtype=torch.float32).unsqueeze(1)
+    X_test_t  = torch.tensor(X_test_df.values, dtype=torch.float32).unsqueeze(1)
+
+    y_train_t = torch.tensor(y_train, dtype=torch.long)
+    y_val_t   = torch.tensor(y_val, dtype=torch.long)
+    y_test_t  = torch.tensor(y_test, dtype=torch.long)
+
+    # Training setup
+    loss_fn = nn.CrossEntropyLoss()
+    optimizer_class = torch.optim.Adam
+
+    metric_fn = lambda preds, y_true: (preds.argmax(dim=1) == y_true).float().mean()
+
+    # This could also be saved in a JSON/YAML file
+    sweep_config = {
+    "method": "bayes",
+    "metric": {"name": "val_loss","goal": "minimize"},
+    "parameters": {
+        "optimizer": {"values": ["adam", "adamw"]},
+        "lr": {"distribution": "log_uniform_values","min": 1e-5,"max": 1e-3},
+        "weight_decay": {"distribution": "log_uniform_values","min": 1e-6,"max": 1e-3},
+        "batch_size": {"values": [8, 16, 32]},
+        "dropout": {"values": [0.1, 0.2, 0.3, 0.4]},
+        "num_heads": {"values": [8, 16, 32]},
+        "epochs": {"value": 20},
+        "project_name": {"value": "test-cv-sweep_CNN_att_gru"}
+        }
+    }
+
+
+    project_name = "test-cv-sweep_CNN_att_gru"
+
+    # Create a sweep
+    sweep_id = wandb.sweep(sweep_config, project=project_name)
+
+    # Launch agent
+    wandb.agent(sweep_id, function=lambda: train(project_name, X_train_t, y_train_t, X_val_t, y_val_t, ECG_att, loss_fn, optimizer_class, metric_fn, [EarlyStoppingCallback()]), count=5)

@@ -63,7 +63,7 @@ def train_with_cv(project_name, X, y, model_class, criterion, optimizer_class, m
         "valid_score_summary": summary["valid_score"],
     })
 
-def train(project_name, X_train_t, y_train_t, X_val_t, y_val_t, model_class, criterion, optimizer_class, metric):
+def train(project_name, X_train_t, y_train_t, X_val_t, y_val_t, model_class, criterion, optimizer_class, metric, callbacks):
     # Initialize W&B run
     wandb.init(project=project_name)
 
@@ -74,31 +74,30 @@ def train(project_name, X_train_t, y_train_t, X_val_t, y_val_t, model_class, cri
     optimizer = optimizer_class(model.parameters(), **(optimizer_params or {}))
 
     # Run cross-validation
-    histories = train_validation(model, 
+    history = train_validation(model, 
         X_train_t, y_train_t, X_val_t, y_val_t,
-        epochs=100,
+        epochs=config.epochs,
         criterion=criterion, 
         optimizer=optimizer,
         metric = metric,
+        callbacks=callbacks,
         verbose=True)
 
     # Log training history
-    for fold_idx, history in enumerate(histories):
-        for epoch in range(len(history["train_loss"])):
-            metrics = {
-                "fold": fold_idx,
-                "epoch": epoch,
-                "train_loss": history["train_loss"][epoch],
-                "valid_loss": history["valid_loss"][epoch],
-                "train_score": history["train_score"][epoch],
-                "valid_score": history["valid_score"][epoch],
-            }
-            wandb.log(metrics)
+    for epoch in range(len(history["train_loss"])):
+        metrics = {
+            "epoch": epoch,
+            "train_loss": history["train_loss"][epoch],
+            "valid_loss": history["valid_loss"][epoch],
+            "train_score": history["train_score"][epoch],
+            "valid_score": history["valid_score"][epoch],
+        }
+        wandb.log(metrics)
 
     # Log final metrics
     wandb.log({
-        "train_loss_summary": histories["train_loss"],
-        "valid_loss_summary": histories["valid_loss"],
-        "train_score_summary": histories["train_score"],
-        "valid_score_summary": histories["valid_score"],
+        "train_loss_summary": history["train_loss"],
+        "valid_loss_summary": history["valid_loss"],
+        "train_score_summary": history["train_score"],
+        "valid_score_summary": history["valid_score"],
     })

@@ -3,6 +3,7 @@ import torch.nn as nn
 import torch.optim as optim
 import sys, os
 import wandb
+from training.trainfuncs import EarlyStoppingCallback
 from training.wandb import train_with_cv, train
 from training.tests.utils import make_regression_model
 import pandas as pd
@@ -59,14 +60,14 @@ if __name__ == "__main__":
         "lr": {"distribution": "log_uniform_values", "min": 1e-5, "max": 1e-2},
         "batch_size": {"values": [8, 16, 32]},
         "epochs": {"value": 20},
-        "project_name": {"value": "cnn1d-patients"},
+        "project_name": {"value": "test-cv-sweep_resnet"}
         }
     }
 
-    project_name = "test-cv-sweep_resnet"
+    project_name = "test-cv-sweep_ECG_CNN"
 
     # Create a sweep
     sweep_id = wandb.sweep(sweep_config, project=project_name)
 
     # Launch agent
-    wandb.agent(sweep_id, function=lambda: train(project_name, X_train_t, y_train_t, X_val_t, y_val_t, CNN1D, loss_fn, optimizer_class, metric_fn), count=5)
+    wandb.agent(sweep_id, function=lambda: train(project_name, X_train_t, y_train_t, X_val_t, y_val_t, CNN1D, loss_fn, optimizer_class, metric_fn, [EarlyStoppingCallback()]), count=5)

@@ -60,20 +60,42 @@ if __name__ == "__main__":
         "goal": "minimize"
     },
     "parameters": {
-        "lr": {"distribution": "log_uniform_values", "min": 1e-5, "max": 1e-3},
-        "batch_size": {"values": [8, 16, 32]},
+        # --- Optimisation du learning rate ---
+        "lr": {
+            "distribution": "log_uniform_values",
+            "min": 1e-6,
+            "max": 5e-4
+        },
+        # --- Taille de batch ---
+        "batch_size": {
+            "values": [8, 16, 32, 64]
+        },
+        # --- Optimizer ---
         "optimizer": {
-            "values": ["adam", "adamw"]},
-        "weight_decay": {"distribution": "log_uniform_values", "min": 1e-6, "max": 1e-2},
-        "dropout": {"values": [0.2, 0.3, 0.4, 0.5]},
-        "epochs": {"value": 20},
+            "values": ["adam", "adamw", "rmsprop"]
+        },
+        # --- Regularisation L2 ---
+        "weight_decay": {
+            "distribution": "log_uniform_values",
+            "min": 1e-7,
+            "max": 1e-3
+        },
+        # --- Dropout du modèle ---
+        "dropout": {
+            "values": [0.2, 0.3, 0.4, 0.5, 0.6]
+        },
+        # --- Epochs 
+        "epochs": {"value": 80},
+
         "project_name": {"value": "test-cv-sweep_ECG_CNN"}
-        }
     }
+
+}
+
     project_name = "test-cv-sweep_ECG_CNN"
 
     # Create a sweep
     sweep_id = wandb.sweep(sweep_config, project=project_name)
 
     # Launch agent
-    wandb.agent(sweep_id, function=lambda: train(project_name, X_train_t, y_train_t, X_val_t, y_val_t, ECG_CNN, loss_fn, optimizer_class, metric_fn, [EarlyStoppingCallback()]), count=5)
+    wandb.agent(sweep_id, function=lambda: train(project_name, X_train_t, y_train_t, X_val_t, y_val_t, ECG_CNN, loss_fn, optimizer_class, metric_fn, [EarlyStoppingCallback(patience=5, delta=0.01)]), count=30)

@@ -3,18 +3,27 @@ from torch.utils.data import TensorDataset, DataLoader
 from sklearn.model_selection import KFold, StratifiedKFold, GroupKFold, StratifiedGroupKFold
 import numpy as np
 from tqdm import tqdm
+from abc import ABC
 
 def normalize_ecg_data(data: torch.Tensor) -> torch.Tensor :
     """ Normalizes ECG data in the format (n_ECGs, n_channels, ECG_data) sample by sample """
     return (data - data.mean(dim=-1, keepdim=True)) / data.std(dim=-1, keepdim=True)
 
-class EarlyStoppingCallback:
+class Callback(ABC):
+    def reset_state(self):
+        raise NotImplementedError
+
+class EarlyStoppingCallback(Callback):
     def __init__(self, patience=5, min_delta=0.0):
         self.patience = patience
         self.min_delta = min_delta
         self.best_loss = float('inf')
         self.counter = 0
         self.early_stop = False
+
+    def reset_state(self):
+        self.best_loss = float('inf')
+        self.counter = 0
 
     def __call__(self, current_loss):
         if current_loss < self.best_loss - self.min_delta:
@@ -270,6 +279,10 @@ def cross_validate(X, y, model_class, model_params=None, k=5, groups=None, strat
             device=device, verbose=verbose
         )
         histories.append(history)
+
+        if callbacks is not None:
+            for callback in callbacks:
+                callback.reset_state()
 
     # Aggregate results across folds
     summary = {

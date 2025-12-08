@@ -2,7 +2,7 @@ import torch.nn as nn
 import torch.nn.functional as F
 
 class ECG_att(nn.Module):
-    def __init__(self):
+    def __init__(self, dropout_p = 0.0, n_heads=32):
         super(ECG_att, self).__init__()
 
         self.conv1 = nn.Conv1d(in_channels=1, out_channels=16, kernel_size=5, padding=2)
@@ -22,9 +22,9 @@ class ECG_att(nn.Module):
         self.bn4 = nn.BatchNorm1d(num_features=128)
         self.pool4 = nn.MaxPool1d(kernel_size=2)
 
+        self.dropout = nn.Dropout(p=dropout_p)
 
-
-        self.attn = nn.MultiheadAttention(embed_dim=128, num_heads=32, batch_first=True)
+        self.attn = nn.MultiheadAttention(embed_dim=128, num_heads=n_heads, batch_first=True)
 
 
         self.fc1 = nn.Linear(128, 2)
@@ -46,7 +46,7 @@ class ECG_att(nn.Module):
         x=self.bn4(x)
         x=self.pool4(x)
 
-
+        x = self.dropout(x)
         x = x.permute(0, 2, 1)
 
         x, _ = self.attn(x, x, x)

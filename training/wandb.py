@@ -4,12 +4,11 @@ import numpy as np
 from training.trainfuncs import cross_validate
 from training.trainfuncs import train_validation
 
-def train_with_cv(project_name, X, y, model_class, criterion, optimizer_class, metric):
+def train_with_cv(project_name, X, y, model_class, criterion, optimizer_class, metric, callbacks):
     # Initialize W&B run
     wandb.init(project=project_name)
 
     config = wandb.config  # access hyperparameters
-    optimizer_params = {"lr": config.lr}
 
     # Run cross-validation
     histories, summary = cross_validate(
@@ -22,10 +21,11 @@ def train_with_cv(project_name, X, y, model_class, criterion, optimizer_class, m
         epochs=config.epochs,
         criterion=criterion,
         optimizer_class=optimizer_class,
-        optimizer_params=optimizer_params,
+        optimizer_params=config.optimizer_params,
         metric=metric,
         device="cuda" if torch.cuda.is_available() else "cpu",
         verbose=False,
+        callbacks=callbacks,
     )
 
     # Right-pad all histories with the last value
@@ -70,7 +70,7 @@ def train(project_name, X_train_t, y_train_t, X_val_t, y_val_t, model_class, cri
     config = wandb.config  # access hyperparameters
     optimizer_params = {"lr": config.lr}
 
-    model = model_class()
+    model = model_class(**(config.model_parameters))
     optimizer = optimizer_class(model.parameters(), **(optimizer_params or {}))
 
     # Run cross-validation

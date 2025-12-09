@@ -2,7 +2,7 @@ import torch.nn as nn
 import torch
 
 class ECG_CNN(nn.Module):
-    def __init__(self, input_shape=(1, 5000,)):
+    def __init__(self, input_shape=(1, 5000,), dropout_p=0.3):
         super(ECG_CNN, self).__init__()
 
 
@@ -28,7 +28,7 @@ class ECG_CNN(nn.Module):
         self.bn5 = nn.BatchNorm1d(num_features=256)
 
         self.leaky_relu = nn.LeakyReLU(0.001)
-        self.dropout = nn.Dropout(p=0.3)
+        self.dropout = nn.Dropout(p=dropout_p)
         
 
 

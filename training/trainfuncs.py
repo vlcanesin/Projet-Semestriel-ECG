@@ -24,6 +24,7 @@ class EarlyStoppingCallback(Callback):
     def reset_state(self):
         self.best_loss = float('inf')
         self.counter = 0
+        self.early_stop = False
 
     def __call__(self, current_loss):
         if current_loss < self.best_loss - self.min_delta:
@@ -217,7 +218,7 @@ def cross_validate(X, y, model_class, model_params=None, k=5, groups=None, strat
         Number of folds for cross-validation.
     groups : list
         List of groups that each sample belongs to.
-        If groups provided, samples sharing the same group ID will always be assigned
+        When provided, samples sharing the same group ID will always be assigned
         to the same fold (either training or validation).
     stratified : bool
         Whether to use StratifiedKFold (for classification).

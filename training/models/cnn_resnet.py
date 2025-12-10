@@ -20,7 +20,7 @@ class BlockResiduel(nn.Module):
         return self.relu(out)
 
 class CNN_Res(nn.Module):
-    def __init__(self):
+    def __init__(self, dropout_p=0.3):
         super(CNN_Res, self).__init__()
 
         self.conv1 = nn.Conv1d(in_channels=1, out_channels=16, kernel_size=5, padding=2)
@@ -50,10 +50,10 @@ class CNN_Res(nn.Module):
 
         # 5000 = X_train.shape[2]
         self.fc1 = nn.Linear(128 * (5000 // 16), 256)
-        self.drop1 = nn.Dropout(p=0.3)
+        self.drop1 = nn.Dropout(dropout_p)
 
         self.fc2 = nn.Linear(256, 64)
-        self.drop2 = nn.Dropout(p=0.3)
+        self.drop2 = nn.Dropout(dropout_p)
         self.fc3 = nn.Linear(64, 2)
 
     def forward(self, x):

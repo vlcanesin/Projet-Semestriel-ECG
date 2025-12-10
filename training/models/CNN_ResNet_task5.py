@@ -19,7 +19,7 @@ class BlockResiduel(nn.Module):
         return self.relu(out)
 
 class ECG_CNN(nn.Module):
-    def __init__(self, input_length=5000):
+    def __init__(self, input_length=5000, dropout_p=0.3):
         super().__init__()
 
         self.conv1 = nn.Conv1d(1, 16, kernel_size=5, padding=2)
@@ -44,7 +44,7 @@ class ECG_CNN(nn.Module):
 
         # 4 MaxPool → division par 16
         self.fc1 = nn.Linear(128 * (input_length // 16), 256)
-        self.dropout = nn.Dropout(0.3)
+        self.dropout = nn.Dropout(dropout_p)
         self.fc2 = nn.Linear(256, 64)
         self.fc3 = nn.Linear(64, 2)
 

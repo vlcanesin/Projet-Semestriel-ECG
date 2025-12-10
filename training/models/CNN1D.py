@@ -3,7 +3,7 @@ import torch.nn as nn
 import torch.nn.functional as F
 
 class CNN1D(nn.Module):
-    def __init__(self, num_classes=2, input_channels=1):
+    def __init__(self, num_classes=2, input_channels=1, dropout_p=0.3):
         super().__init__()
         self.features = nn.Sequential(
             nn.Conv1d(input_channels, 32, kernel_size=7, padding=3),
@@ -25,7 +25,7 @@ class CNN1D(nn.Module):
         self.classifier = nn.Sequential(
             nn.AdaptiveAvgPool1d(1),
             nn.Flatten(),
-            nn.Dropout(0.5),
+            nn.Dropout(dropout_p),
             nn.Linear(128, 64),
             nn.Linear(64, num_classes)
         )

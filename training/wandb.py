@@ -69,8 +69,8 @@ def train(project_name, X_train_t, y_train_t, X_val_t, y_val_t, model_class, cri
 
     config = wandb.config  # access hyperparameters
 
-    model = model_class()
-    optimizer = optimizer_class(model.parameters(), config.optimizer_params)
+    model = model_class(**config.model_parameters)
+    optimizer = optimizer_class(model.parameters(), **config.optimizer_params)
 
     # Run cross-validation
     history = train_validation(model, 

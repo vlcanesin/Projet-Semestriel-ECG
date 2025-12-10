@@ -4,7 +4,7 @@ import numpy as np
 from training.trainfuncs import cross_validate
 from training.trainfuncs import train_validation
 
-def train_with_cv(project_name, X, y, model_class, criterion, optimizer_class, metric, callbacks):
+def train_with_cv(project_name, X, y, model_class, criterion, optimizer_class, metric, callbacks=None, groups=None):
     # Initialize W&B run
     wandb.init(project=project_name)
 
@@ -15,7 +15,7 @@ def train_with_cv(project_name, X, y, model_class, criterion, optimizer_class, m
         X, y, model_class,
         model_params=config.model_params,
         k=config.k_folds,
-        groups=None if config.groups == "none" else config.groups,
+        groups=groups,
         stratified=config.stratified,
         batch_size=config.batch_size,
         epochs=config.epochs,
@@ -63,15 +63,14 @@ def train_with_cv(project_name, X, y, model_class, criterion, optimizer_class, m
         "valid_score_summary": summary["valid_score"],
     })
 
-def train(project_name, X_train_t, y_train_t, X_val_t, y_val_t, model_class, criterion, optimizer_class, metric, callbacks):
+def train(project_name, X_train_t, y_train_t, X_val_t, y_val_t, model_class, criterion, optimizer_class, metric, callbacks=None):
     # Initialize W&B run
     wandb.init(project=project_name)
 
     config = wandb.config  # access hyperparameters
-    optimizer_params = {"lr": config.lr}
 
     model = model_class()
-    optimizer = optimizer_class(model.parameters(), **(optimizer_params or {}))
+    optimizer = optimizer_class(model.parameters(), config.optimizer_params)
 
     # Run cross-validation
     history = train_validation(model, 

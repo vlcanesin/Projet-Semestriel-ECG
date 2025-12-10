@@ -1,0 +1,33 @@
+method: bayes
+metric:
+  name: valid_loss
+  goal: minimize
+
+parameters:
+
+  batch_size:
+    values: [16, 32, 64]
+
+  epochs:
+    value: 50
+
+  k_folds:
+    value: 5
+
+  stratified:
+    value: true
+
+  optimizer_params:
+    parameters:
+      lr:
+        distribution: log_uniform_values
+        min: 0.00005
+        max: 0.002
+
+      weight_decay:
+        distribution: log_uniform_values
+        min: 0.000001
+        max: 0.001
+
+  model_params:
+    value: {}

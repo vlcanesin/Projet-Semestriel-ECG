@@ -1,6 +1,7 @@
 import torch.nn as nn
 import torch.nn.functional as F
 
+# Modèle pris des travaux de Zakaria: CNN_att_gru_task5
 class ECG_att(nn.Module):
     def __init__(self, dropout_p = 0.0, n_heads=32):
         super(ECG_att, self).__init__()

@@ -14,9 +14,6 @@ parameters:
   k_folds:
     value: 5
 
-  groups:
-    value: "none"
-
   stratified:
     value: true
 

@@ -5,11 +5,6 @@ metric:
 
 parameters:
 
-  lr:
-    distribution: log_uniform_values
-    min: 0.0001
-    max: 0.05
-
   batch_size:
     value: 32
 
@@ -19,11 +14,15 @@ parameters:
   k_folds:
     value: 5
 
-  groups:
-    value: "none"
-
   stratified:
     value: true
+
+  optimizer_params:
+    parameters:
+      lr:
+        distribution: log_uniform_values
+        min: 0.0001
+        max: 0.05
 
   model_params:
     parameters:

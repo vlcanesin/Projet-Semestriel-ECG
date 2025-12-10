@@ -1,0 +1,33 @@
+method: bayes
+metric:
+  name: valid_loss
+  goal: minimize
+
+parameters:
+
+  batch_size:
+    values: [8, 16, 32]
+
+  epochs:
+    value: 20
+
+  k_folds:
+    value: 5
+
+  stratified:
+    value: true
+
+  model_params:
+    parameters:
+      freeze_encoder:
+        values: [true, false]
+      
+      model_name:
+        values: ["Edoardo-BS/hubert-ecg-base", "Edoardo-BS/hubert-ecg-large", "Edoardo-BS/hubert-ecg-small"]
+
+  optimizer_params:
+    parameters:
+      lr:
+        distribution: log_uniform_values
+        min: 0.00001
+        max: 0.01

@@ -61,7 +61,7 @@ class ReduceLROnPlateauCallback:
         """Returns the current learning rates."""
         return [group['lr'] for group in self.scheduler.optimizer.param_groups]
 
-def train_validation(model, X_train, y_train, X_valid, y_valid, batch_size=32, epochs=20,
+def train_validation(model, X_train, y_train, X_valid, y_valid, dataset_class=None, batch_size=32, epochs=20,
                      criterion=None, optimizer=None, metric=None, normalize_per_sample=True, callbacks=None,
                      device=None, verbose=False):
     """
@@ -75,6 +75,8 @@ def train_validation(model, X_train, y_train, X_valid, y_valid, batch_size=32, e
         Input features and labels of the training set
     X_valid, y_valid : torch.Tensor
         Input features and labels of the validation set
+    dataset_class : torch.utils.data.Dataset
+        Dataset class defining how the data is loaded (useful for augmentations)
     batch_size : int
         Batch size for DataLoader.
     epochs : int
@@ -137,8 +139,11 @@ def train_validation(model, X_train, y_train, X_valid, y_valid, batch_size=32, e
         X_train = normalize_ecg_data(X_train)
         X_valid = normalize_ecg_data(X_valid)
 
-    train_loader = DataLoader(TensorDataset(X_train, y_train), batch_size=batch_size, shuffle=True)
-    valid_loader = DataLoader(TensorDataset(X_valid, y_valid), batch_size=batch_size, shuffle=False)
+    if dataset_class is None:
+        dataset_class = TensorDataset
+
+    train_loader = DataLoader(dataset_class(X_train, y_train), batch_size=batch_size, shuffle=True)
+    valid_loader = DataLoader(dataset_class(X_valid, y_valid), batch_size=batch_size, shuffle=False)
 
     history = {'train_loss': [], 'valid_loss': [], 'train_score': [], 'valid_score': [], 'train_preds': [], 'valid_preds': []}
     if callbacks:
@@ -226,7 +231,7 @@ def train_validation(model, X_train, y_train, X_valid, y_valid, batch_size=32, e
     restore_best_model()
     return history
 
-def cross_validate(X, y, model_class, model_params=None, k=5, groups=None, stratified=False, batch_size=32, epochs=20,
+def cross_validate(X, y, model_class, model_params=None, k=5, groups=None, stratified=False, dataset_class=None, batch_size=32, epochs=20,
                    criterion=None, optimizer_class=None, optimizer_params=None, metric=None, callbacks=None,
                    device=None, verbose=False):
     """
@@ -248,6 +253,8 @@ def cross_validate(X, y, model_class, model_params=None, k=5, groups=None, strat
         to the same fold (either training or validation).
     stratified : bool
         Whether to use StratifiedKFold (for classification).
+    dataset_class : torch.utils.data.Dataset
+        Dataset class defining how the data is loaded (useful for augmentations)
     batch_size : int
         Batch size for DataLoader.
     epochs : int
@@ -301,7 +308,7 @@ def cross_validate(X, y, model_class, model_params=None, k=5, groups=None, strat
 
         # Training loop per fold
         history = train_validation(
-            model, X_train, y_train, X_valid, y_valid, batch_size=batch_size, epochs=epochs,
+            model, X_train, y_train, X_valid, y_valid, dataset_class=dataset_class, batch_size=batch_size, epochs=epochs,
             criterion=criterion, optimizer=optimizer, metric=metric, normalize_per_sample=True, callbacks=callbacks,
             device=device, verbose=verbose
         )

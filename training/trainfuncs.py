@@ -4,6 +4,7 @@ from sklearn.model_selection import KFold, StratifiedKFold, GroupKFold, Stratifi
 import numpy as np
 from tqdm import tqdm
 from abc import ABC
+import copy
 
 def normalize_ecg_data(data: torch.Tensor) -> torch.Tensor :
     """ Normalizes ECG data in the format (n_ECGs, n_channels, ECG_data) sample by sample """
@@ -20,15 +21,17 @@ class EarlyStoppingCallback(Callback):
         self.best_loss = float('inf')
         self.counter = 0
         self.early_stop = False
+        self.best_state_dict = None
 
     def reset_state(self):
         self.best_loss = float('inf')
         self.counter = 0
         self.early_stop = False
 
-    def __call__(self, current_loss):
+    def __call__(self, current_loss, model):
         if current_loss < self.best_loss - self.min_delta:
             self.best_loss = current_loss
+            self.best_state_dict = copy.deepcopy(model.state_dict())
             self.counter = 0
         else:
             self.counter += 1
@@ -96,6 +99,33 @@ def train_validation(model, X_train, y_train, X_valid, y_valid, batch_size=32, e
     dict
         A dictionary with lists of loss histories.
     """
+
+    # ---------- Helper functions ----------
+    def apply_callbacks(valid_loss):
+        """Apply callbacks and return True if training should stop."""
+        if not callbacks:
+            return False
+
+        stop = False
+        for cb in callbacks:
+            if isinstance(cb, EarlyStoppingCallback):
+                cb(valid_loss, model)
+                if cb.early_stop:
+                    stop = True
+            elif isinstance(cb, ReduceLROnPlateauCallback):
+                cb(valid_loss)
+
+        return stop
+
+    def restore_best_model():
+        """Restore the best model saved by EarlyStoppingCallback (if any)."""
+        if not callbacks:
+            return
+        for cb in callbacks:
+            if isinstance(cb, EarlyStoppingCallback) and cb.best_state_dict is not None:
+                model.load_state_dict(cb.best_state_dict)
+                if verbose:
+                    print("Loaded best model (smallest valid_loss).")
 
     model.to(device)
     X_train, y_train = X_train.to(device), y_train.to(device)
@@ -187,17 +217,13 @@ def train_validation(model, X_train, y_train, X_valid, y_valid, batch_size=32, e
             print()
 
         # ---------- Callbacks ----------
-        if callbacks:
-            for callback in callbacks:
-                if isinstance(callback, EarlyStoppingCallback):
-                    callback(valid_loss)
-                    if callback.early_stop:
-                        if verbose:
-                            print("Early stopping triggered.")
-                        return history
-                elif isinstance(callback, ReduceLROnPlateauCallback):
-                    callback(valid_loss)
+        if apply_callbacks(valid_loss):
+            if verbose:
+                print("Early stopping triggered.")
+            restore_best_model()
+            return history
 
+    restore_best_model()
     return history
 
 def cross_validate(X, y, model_class, model_params=None, k=5, groups=None, stratified=False, batch_size=32, epochs=20,

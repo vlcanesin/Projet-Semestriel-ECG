@@ -161,7 +161,6 @@ def train_validation(model, X_train, y_train, X_valid, y_valid, dataset_class=No
         train_loss = 0.0
         train_score = 0.0
         train_preds_epoch = torch.empty((0, output_dim), device='cpu')
-        train_targets_epoch = torch.empty((0,), device='cpu', dtype=torch.long)
 
         for X_batch, y_batch in tqdm(train_loader, desc=f"Epoch {epoch+1}", leave=False):
             optimizer.zero_grad()
@@ -176,7 +175,6 @@ def train_validation(model, X_train, y_train, X_valid, y_valid, dataset_class=No
             train_loss += loss.item() * X_batch.size(0)
             train_score += score.item() * X_batch.size(0)
             train_preds_epoch = torch.cat((train_preds_epoch, preds.detach().cpu()), dim=0)
-            train_targets_epoch = torch.cat((train_targets_epoch, y_batch.detach().cpu()), dim=0)
 
 
         train_loss /= len(train_loader.dataset)
@@ -199,7 +197,6 @@ def train_validation(model, X_train, y_train, X_valid, y_valid, dataset_class=No
                 valid_loss += loss.item() * X_batch.size(0)
                 valid_score += score.item() * X_batch.size(0) 
                 valid_preds_epoch = torch.cat((valid_preds_epoch, preds.detach().cpu()), dim=0)
-                valid_targets_epoch = torch.cat((valid_targets_epoch, y_batch.detach().cpu()), dim=0)
 
 
         valid_loss /= len(valid_loader.dataset)
@@ -212,8 +209,6 @@ def train_validation(model, X_train, y_train, X_valid, y_valid, dataset_class=No
         history['valid_score'].append(valid_score)
         history['train_preds'].append(train_preds_epoch)
         history['valid_preds'].append(valid_preds_epoch)
-        history['train_targets'].append(train_targets_epoch)
-        history['valid_targets'].append(valid_targets_epoch)
 
         if callbacks:
             for callback in callbacks:

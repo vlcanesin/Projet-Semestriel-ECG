@@ -28,14 +28,18 @@ class AugmentedDataset(Dataset):
         x = self.X[idx]
         y = self.y[idx]
 
-        # Convert NumPy to Tensor if needed
-        if not torch.is_tensor(x):
-            x = torch.tensor(x)
+        # Convert to NumPy
+        if torch.is_tensor(x):
+            x = x.squeeze(0).numpy()
 
         # Apply augmentations sequentially
         if torch.rand(1).item() < self.p:
             for aug in self.augmentations:
                 x = aug(x)
+
+        # Convert back to Tensor
+        x = torch.tensor(x)
+        x.unsqueeze(0)
 
         return x, y
 
@@ -81,13 +85,17 @@ class ImbalancedAugmentedDataset(Dataset):
         x = self.X[idx]
         y = self.y[idx]
 
-        # Convert NumPy to Tensor if needed
-        if not torch.is_tensor(x):
-            x = torch.tensor(x)
+        # Convert to NumPy
+        if torch.is_tensor(x):
+            x = x.squeeze(0).numpy()
 
         # Augment with class-dependent probability
         if torch.rand(1).item() < self.class_aug_probs[y]:
             for t in self.transforms:
                 x = t(x)
+
+        # Convert back to Tensor
+        x.unsqueeze(0)
+        x = torch.tensor(x)
 
         return x, y

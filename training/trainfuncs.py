@@ -145,7 +145,7 @@ def train_validation(model, X_train, y_train, X_valid, y_valid, dataset_class=No
     train_loader = DataLoader(dataset_class(X_train, y_train), batch_size=batch_size, shuffle=True)
     valid_loader = DataLoader(dataset_class(X_valid, y_valid), batch_size=batch_size, shuffle=False)
 
-    history = {'train_loss': [], 'valid_loss': [], 'train_score': [], 'valid_score': [], 'train_preds': [], 'valid_preds': []}
+    history = {'train_loss': [], 'valid_loss': [], 'train_score': [], 'valid_score': [], 'train_preds': [], 'valid_preds': [], 'train_targets': [], 'valid_targets': []}
     if callbacks:
         for callback in callbacks:
             # Track learning rate history if ReduceLROnPlateauCallback is used
@@ -161,6 +161,8 @@ def train_validation(model, X_train, y_train, X_valid, y_valid, dataset_class=No
         train_loss = 0.0
         train_score = 0.0
         train_preds_epoch = torch.empty((0, output_dim), device='cpu')
+        train_targets_epoch = torch.empty((0,), device='cpu', dtype=torch.long)
+
         for X_batch, y_batch in tqdm(train_loader, desc=f"Epoch {epoch+1}", leave=False):
             optimizer.zero_grad()
             preds = model(X_batch)
@@ -174,6 +176,8 @@ def train_validation(model, X_train, y_train, X_valid, y_valid, dataset_class=No
             train_loss += loss.item() * X_batch.size(0)
             train_score += score.item() * X_batch.size(0)
             train_preds_epoch = torch.cat((train_preds_epoch, preds.detach().cpu()), dim=0)
+            train_targets_epoch = torch.cat((train_targets_epoch, y_batch.detach().cpu()), dim=0)
+
 
         train_loss /= len(train_loader.dataset)
         train_score /= len(train_loader.dataset)
@@ -183,6 +187,8 @@ def train_validation(model, X_train, y_train, X_valid, y_valid, dataset_class=No
         valid_loss = 0.0
         valid_score = 0.0
         valid_preds_epoch = torch.empty((0, output_dim), device='cpu')
+        valid_targets_epoch = torch.empty((0,), device='cpu', dtype=torch.long)
+
         with torch.no_grad():
             for X_batch, y_batch in valid_loader:
                 preds = model(X_batch)
@@ -193,6 +199,8 @@ def train_validation(model, X_train, y_train, X_valid, y_valid, dataset_class=No
                 valid_loss += loss.item() * X_batch.size(0)
                 valid_score += score.item() * X_batch.size(0) 
                 valid_preds_epoch = torch.cat((valid_preds_epoch, preds.detach().cpu()), dim=0)
+                valid_targets_epoch = torch.cat((valid_targets_epoch, y_batch.detach().cpu()), dim=0)
+
 
         valid_loss /= len(valid_loader.dataset)
         valid_score /= len(valid_loader.dataset)
@@ -204,6 +212,9 @@ def train_validation(model, X_train, y_train, X_valid, y_valid, dataset_class=No
         history['valid_score'].append(valid_score)
         history['train_preds'].append(train_preds_epoch)
         history['valid_preds'].append(valid_preds_epoch)
+        history['train_targets'].append(train_targets_epoch)
+        history['valid_targets'].append(valid_targets_epoch)
+
         if callbacks:
             for callback in callbacks:
                 if isinstance(callback, ReduceLROnPlateauCallback):

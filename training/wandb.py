@@ -3,6 +3,7 @@ import torch
 import numpy as np
 from training.trainfuncs import cross_validate
 from training.trainfuncs import train_validation
+from metric import MetricsEvaluator
 
 def train_with_cv(project_name, X, y, model_class, criterion, optimizer_class, metric, callbacks=None, groups=None):
     # Initialize W&B run
@@ -81,6 +82,23 @@ def train(project_name, X_train_t, y_train_t, X_val_t, y_val_t, model_class, cri
         metric = metric,
         callbacks=callbacks,
         verbose=True)
+    
+    y_true_val = history["valid_targets"][-1].numpy()
+    y_pred_val = history["valid_preds"][-1].argmax(axis=1)
+
+    y_true_train = history["train_targets"][-1].numpy()
+    y_pred_train = history["train_preds"][-1].argmax(axis=1)
+
+    
+    print("=========== Metric validation ==================")
+    eval_v = MetricsEvaluator(y_true_val, y_pred_val)
+    eval_v.summary()
+    eval_v.confusion_matrix()
+
+    print("=========== Metric training ==================")
+    eval_t = MetricsEvaluator(y_true_val, y_pred_val)
+    eval_t.summary()
+    eval_t.confusion_matrix()
 
     # Log training history
     for epoch in range(len(history["train_loss"])):

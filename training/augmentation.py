@@ -1,5 +1,7 @@
 import numpy as np
 from scipy.interpolate import CubicSpline
+import torch
+import torch.nn.functional as F
 
 class ECGAugmentor:
     def __init__(self, jitter_prob=0.5, scaling_prob=0.5, mask_prob=0.5, prob=1.0):
@@ -92,4 +94,56 @@ class MagWarping:
             return signal * warp
         else:
             return signal
+
+class DiffeomorphicTWarp:
+    def __init__(self, strength=0.005, sigma=15, prob=1.0):
+        self.strength = strength
+        self.sigma = sigma
+        self.prob = prob
+
+    def gaussian_smooth_1d(self, signal):
+        kernel_size = int(6 * self.sigma + 1)
+        if kernel_size % 2 == 0:
+            kernel_size += 1
+
+        t = torch.arange(kernel_size, device=signal.device) - kernel_size // 2
+        kernel = torch.exp(-0.5 * (t / self.sigma) ** 2)
+        kernel = kernel / kernel.sum()
+        kernel = kernel.view(1, 1, -1)
+
+        return F.conv1d(signal, kernel, padding=kernel_size // 2, groups=signal.shape[1])
+    
+    def __call__(self, signal):
+        n = np.random.random_sample()
+        if (n <= self.prob):
+            B, C, L = signal.shape
+            device = signal.device
+
+            #sample smooth velocity field
+            v = torch.randn(B, 1, L, device=device) * self.strength
+            v = self.gaussian_smooth_1d(v, self.sigma)
+
+            v = torch.exp(v)
+
+            #normalisation to [0,1]
+            phi = torch.cumsum(v, dim=-1)
+            phi = phi / phi[..., -1:].clamp(min=1e-6)
+
+            #resampling with grid_sample
+            x_grid = 2 * phi - 1           
+            y_grid = torch.zeros_like(x_grid)  
+            grid = torch.stack((x_grid, y_grid), dim=-1) 
+            x = x.unsqueeze(2)
+            x_warp = F.grid_sample(
+                x,
+                grid,
+                mode="bilinear",
+                align_corners=True,
+                padding_mode="border",
+            )
+            return x_warp.squeeze(2)
+        else:
+            return signal
+
+
 

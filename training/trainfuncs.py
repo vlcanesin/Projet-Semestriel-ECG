@@ -143,7 +143,7 @@ def train_validation(model, X_train, y_train, X_valid, y_valid, dataset_class=No
         dataset_class = TensorDataset
 
     train_loader = DataLoader(dataset_class(X_train, y_train), batch_size=batch_size, shuffle=True)
-    valid_loader = DataLoader(dataset_class(X_valid, y_valid), batch_size=batch_size, shuffle=False)
+    valid_loader = DataLoader(TensorDataset(X_valid, y_valid), batch_size=batch_size, shuffle=False)
 
     history = {'train_loss': [], 'valid_loss': [], 'train_score': [], 'valid_score': [], 'train_preds': [], 'valid_preds': [], 'train_targets': [], 'valid_targets': []}
     if callbacks:

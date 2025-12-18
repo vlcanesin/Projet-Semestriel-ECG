@@ -9,7 +9,7 @@ parameters:
     values: [16, 32, 64]
 
   epochs:
-    value: 30
+    value: 50
 
   k_folds:
     value: 5

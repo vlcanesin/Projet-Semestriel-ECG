@@ -1,0 +1,33 @@
+method: grid
+metric:
+  name: valid_loss
+  goal: minimize
+
+parameters:
+
+  batch_size:
+    value: 16
+
+  epochs:
+    value: 50
+
+  k_folds:
+    value: 5
+
+  stratified:
+    value: true
+
+  optimizer_params:
+    parameters:
+      lr:
+        value: 1.7e-4
+
+      weight_decay:
+        value: 2.2e-6
+
+  model_params:
+    parameters:
+      dropout_p:
+        value: 0.2
+      n_heads:
+        value: 4

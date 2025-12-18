@@ -16,16 +16,19 @@ class ECG_CNN_att(nn.Module):
 
         self.pool3 = nn.MaxPool1d(kernel_size=2)
         self.bn3 = nn.BatchNorm1d(num_features=64)
+        # self.gn3 = nn.GroupNorm(num_groups=8, num_channels=64)
 
         self.conv4 = nn.Conv1d(in_channels=64, out_channels=128, kernel_size=3,padding=1)
 
         self.pool4 = nn.MaxPool1d(kernel_size=2)
         self.bn4 = nn.BatchNorm1d(num_features=128)
+        # self.gn4 = nn.GroupNorm(num_groups=8, num_channels=128)
 
         self.conv5 = nn.Conv1d(in_channels=128, out_channels=256, kernel_size=3,padding=1)
 
         self.pool5 = nn.MaxPool1d(kernel_size=2)
         self.bn5 = nn.BatchNorm1d(num_features=256)
+        # self.gn5 = nn.GroupNorm(num_groups=8, num_channels=256)
 
         self.leaky_relu = nn.LeakyReLU(0.001)
         self.dropout = nn.Dropout(p=dropout_p)

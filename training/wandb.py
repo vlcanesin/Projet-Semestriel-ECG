@@ -44,25 +44,30 @@ def train_with_cv(project_name, X, y, model_class, criterion, optimizer_class, m
             padded[key].append(h[key] + [h[key][-1]] * (max_len - len(h[key])))
 
     # Convert to numpy & compute averages over folds
-    avg_metrics = {
-        key: np.mean(np.array(values), axis=0).tolist()
-        for key, values in padded.items()
-    }
-    for epoch in range(len(avg_metrics["train_loss"])):
-        wandb.log({
-            "train_loss": avg_metrics["train_loss"][epoch],
-            "valid_loss": avg_metrics["valid_loss"][epoch],
-            "train_score": avg_metrics["train_score"][epoch],
-            "valid_score": avg_metrics["valid_score"][epoch]
-        })
+    metric_names = histories[0]["valid_metrics"][0].keys()
+    avg_metrics = {}
+    for m in metric_names:
+        avg_metrics[f"train/{m}"] = np.mean(
+            [ [e[m] for e in h["train_metrics"]] for h in histories ], axis=0
+        )
+        avg_metrics[f"valid/{m}"] = np.mean(
+            [ [e[m] for e in h["valid_metrics"]] for h in histories ], axis=0
+        )
 
-    # Log final metrics
-    wandb.log({
-        "train_loss_summary": summary["train_loss"],
-        "valid_loss_summary": summary["valid_loss"],
-        "train_score_summary": summary["train_score"],
-        "valid_score_summary": summary["valid_score"],
-    })
+    # Puis log epoch par epoch
+    for epoch in range(len(avg_metrics["train/accuracy"])):  # n'importe quelle métrique pour la longueur
+        log_dict = {
+            "epoch": epoch,
+            "train_loss": np.mean([h["train_loss"][epoch] for h in histories]),
+            "valid_loss": np.mean([h["valid_loss"][epoch] for h in histories]),
+            "train_score": np.mean([h["train_score"][epoch] for h in histories]),
+            "valid_score": np.mean([h["valid_score"][epoch] for h in histories]),
+        }
+        for m in metric_names:
+            log_dict[f"train/{m}"] = avg_metrics[f"train/{m}"][epoch]
+            log_dict[f"valid/{m}"] = avg_metrics[f"valid/{m}"][epoch]
+        wandb.log(log_dict)
+
 
 def train(project_name, X_train_t, y_train_t, X_val_t, y_val_t, model_class, criterion, optimizer_class, metric, callbacks=None):
     # Initialize W&B run
@@ -86,19 +91,32 @@ def train(project_name, X_train_t, y_train_t, X_val_t, y_val_t, model_class, cri
 
     # Log training history
     for epoch in range(len(history["train_loss"])):
-        metrics = {
+        log_dict = {
             "epoch": epoch,
             "train_loss": history["train_loss"][epoch],
             "valid_loss": history["valid_loss"][epoch],
-            "train_score": history["train_score"][epoch],
-            "valid_score": history["valid_score"][epoch],
+            "train_score": history["train_score"][epoch],  # garde pour compatibilité
+            "valid_score": history["valid_score"][epoch],  # garde pour compatibilité
         }
-        wandb.log(metrics)
+
+        # Ajouter toutes les métriques calculées par compute_classification_metrics
+        for k, v in history["train_metrics"][epoch].items():
+            log_dict[f"train/{k}"] = v
+        for k, v in history["valid_metrics"][epoch].items():
+            log_dict[f"valid/{k}"] = v
+
+        wandb.log(log_dict)
+
 
     # Log final metrics
-    wandb.log({
-        "train_loss_summary": history["train_loss"],
-        "valid_loss_summary": history["valid_loss"],
-        "train_score_summary": history["train_score"],
-        "valid_score_summary": history["valid_score"],
-    })
+    summary_log = {
+    "train_loss_summary": history["train_loss"][-1],
+    "valid_loss_summary": history["valid_loss"][-1],
+    "train_score_summary": history["train_score"][-1],
+    "valid_score_summary": history["valid_score"][-1],
+    }
+
+    for k, v in history["valid_metrics"][-1].items():
+        summary_log[f"valid_{k}_summary"] = v
+
+    wandb.log(summary_log)

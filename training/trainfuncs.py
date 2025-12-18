@@ -6,6 +6,8 @@ from tqdm import tqdm
 from abc import ABC
 import copy
 
+from metric_2 import compute_classification_metrics
+
 def normalize_ecg_data(data: torch.Tensor) -> torch.Tensor :
     """ Normalizes ECG data in the format (n_ECGs, n_channels, ECG_data) sample by sample """
     return (data - data.mean(dim=-1, keepdim=True)) / data.std(dim=-1, keepdim=True)
@@ -145,7 +147,7 @@ def train_validation(model, X_train, y_train, X_valid, y_valid, dataset_class=No
     train_loader = DataLoader(dataset_class(X_train, y_train), batch_size=batch_size, shuffle=True)
     valid_loader = DataLoader(dataset_class(X_valid, y_valid), batch_size=batch_size, shuffle=False)
 
-    history = {'train_loss': [], 'valid_loss': [], 'train_score': [], 'valid_score': [], 'train_preds': [], 'valid_preds': [], 'train_targets': [], 'valid_targets': []}
+    history = {'train_loss': [], 'valid_loss': [], 'train_score': [], 'valid_score': [], 'train_preds': [], 'valid_preds': [],'train_metrics': [],'valid_metrics': [],}
     if callbacks:
         for callback in callbacks:
             # Track learning rate history if ReduceLROnPlateauCallback is used
@@ -161,6 +163,8 @@ def train_validation(model, X_train, y_train, X_valid, y_valid, dataset_class=No
         train_loss = 0.0
         train_score = 0.0
         train_preds_epoch = torch.empty((0, output_dim), device='cpu')
+        train_targets_epoch = torch.empty((0,), dtype=torch.long)
+       
 
         for X_batch, y_batch in tqdm(train_loader, desc=f"Epoch {epoch+1}", leave=False):
             optimizer.zero_grad()
@@ -175,6 +179,9 @@ def train_validation(model, X_train, y_train, X_valid, y_valid, dataset_class=No
             train_loss += loss.item() * X_batch.size(0)
             train_score += score.item() * X_batch.size(0)
             train_preds_epoch = torch.cat((train_preds_epoch, preds.detach().cpu()), dim=0)
+            train_targets_epoch = torch.cat((train_targets_epoch, y_batch.detach().cpu()), dim=0)
+
+
 
 
         train_loss /= len(train_loader.dataset)
@@ -185,7 +192,9 @@ def train_validation(model, X_train, y_train, X_valid, y_valid, dataset_class=No
         valid_loss = 0.0
         valid_score = 0.0
         valid_preds_epoch = torch.empty((0, output_dim), device='cpu')
-        valid_targets_epoch = torch.empty((0,), device='cpu', dtype=torch.long)
+        valid_targets_epoch = torch.empty((0,), dtype=torch.long)
+
+        
 
         with torch.no_grad():
             for X_batch, y_batch in valid_loader:
@@ -197,10 +206,15 @@ def train_validation(model, X_train, y_train, X_valid, y_valid, dataset_class=No
                 valid_loss += loss.item() * X_batch.size(0)
                 valid_score += score.item() * X_batch.size(0) 
                 valid_preds_epoch = torch.cat((valid_preds_epoch, preds.detach().cpu()), dim=0)
+                valid_targets_epoch = torch.cat((train_targets_epoch, y_batch.detach().cpu()), dim=0)
+
 
 
         valid_loss /= len(valid_loader.dataset)
         valid_score /= len(valid_loader.dataset)
+        train_metrics = compute_classification_metrics(train_preds_epoch, train_targets_epoch)
+        valid_metrics = compute_classification_metrics(valid_preds_epoch, valid_targets_epoch)
+
 
         # ---------- Logging ----------
         history['train_loss'].append(train_loss)
@@ -209,6 +223,9 @@ def train_validation(model, X_train, y_train, X_valid, y_valid, dataset_class=No
         history['valid_score'].append(valid_score)
         history['train_preds'].append(train_preds_epoch)
         history['valid_preds'].append(valid_preds_epoch)
+        history['train_metrics'].append(train_metrics)
+        history['valid_metrics'].append(valid_metrics)
+
 
         if callbacks:
             for callback in callbacks:
@@ -226,6 +243,17 @@ def train_validation(model, X_train, y_train, X_valid, y_valid, dataset_class=No
                     if isinstance(callback, ReduceLROnPlateauCallback):
                         print(f" | LR: {callback.get_lr()}", end='')
             print()
+
+        if verbose:
+            msg = f"Epoch {epoch+1:03}/{epochs} | "
+            msg += f"Train Loss: {train_loss:.4f} | "
+            msg += f"Valid Loss: {valid_loss:.4f} | "
+
+            for k, v in valid_metrics.items():
+                msg += f"{k}: {v:.3f} | "
+
+            print(msg)
+
 
         # ---------- Callbacks ----------
         if apply_callbacks(valid_loss):

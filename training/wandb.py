@@ -3,7 +3,42 @@ import torch
 import numpy as np
 from training.trainfuncs import cross_validate
 from training.trainfuncs import train_validation
-from metric import MetricsEvaluator
+
+def pad_right(seqs):
+    """Right-pad sequences with last value."""
+    max_len = max(len(s) for s in seqs)
+    padded = np.array([
+        s + [s[-1]] * (max_len - len(s)) for s in seqs
+    ])
+    return padded
+
+
+def pad_nan(seqs):
+    """Pad sequences with NaN."""
+    max_len = max(len(s) for s in seqs)
+    arr = np.full((len(seqs), max_len), np.nan)
+    for i, s in enumerate(seqs):
+        arr[i, :len(s)] = s
+    return arr
+
+
+def aggregate_histories(histories, keys):
+    """Compute padded + nan-padded averages and active folds."""
+    results = {}
+
+    for key in keys:
+        seqs = [h[key] for h in histories]
+
+        right = pad_right(seqs)
+        nan = pad_nan(seqs)
+
+        results[key] = {
+            "right_mean": right.mean(axis=0),
+            "nan_mean": np.nanmean(nan, axis=0),
+            "active_folds": np.sum(~np.isnan(nan), axis=0)
+        }
+
+    return results
 
 def train_with_cv(project_name, X, y, model_class, criterion, optimizer_class, metric, callbacks=None, groups=None):
     # Initialize W&B run
@@ -29,73 +64,65 @@ def train_with_cv(project_name, X, y, model_class, criterion, optimizer_class, m
         callbacks=callbacks
     )
 
-    # Right-pad all histories with the last value
-    padded = {
-        "train_loss": [],
-        "valid_loss": [],
-        "train_score": [],
-        "valid_score": [],
-    }
+    # ------------------------------------------------------------------
+    # Scalar time-series metrics (loss / score)
+    # ------------------------------------------------------------------
 
-    max_len = max(len(h["train_loss"]) for h in histories)
+    scalar_keys = [
+        "train_loss", "valid_loss",
+        "train_score", "valid_score"
+    ]
 
-    for h in histories:
-        for key in padded.keys():
-            padded[key].append(h[key] + [h[key][-1]] * (max_len - len(h[key])))
+    scalar_metrics = aggregate_histories(histories, scalar_keys)
 
-    # Convert to numpy & compute averages over folds
-    padded_avg_metrics = {
-        key: np.mean(np.array(values), axis=0).tolist()
-        for key, values in padded.items()
-    }
+    max_epochs = max(
+        len(h["train_loss"]) for h in histories
+    )
 
-    avg_metrics = {}
-    active_folds = {}
+    # ------------------------------------------------------------------
+    # Dict-based metrics (accuracy, f1, etc.)
+    # ------------------------------------------------------------------
 
-    for key in ["train_loss", "valid_loss", "train_score", "valid_score"]:
-        # Convert lists of unequal length to a padded 2D array
-        data = [h[key] for h in histories]
-        max_len = max(len(x) for x in data)
+    metric_names = histories[0]["train_metrics"][0].keys()
 
-        arr = np.full((len(data), max_len), np.nan)  # Difference: padded with nan
-        for i, x in enumerate(data):
-            arr[i, :len(x)] = x
+    dict_metrics = {}
+    for split in ["train", "valid"]:
+        for m in metric_names:
+            seqs = [
+                [e[m] for e in h[f"{split}_metrics"]]
+                for h in histories
+            ]
 
-        # Mean across histories, ignoring missing values
-        avg_metrics[key] = np.nanmean(arr, axis=0)
-        active_folds[key] = []
-        for epoch in range(max_len):
-            active_folds[key].append(sum(epoch < len(h[key]) for h in histories))
+            padded = pad_right(seqs)
+            nan = pad_nan(seqs)
 
-    for epoch in range(max_len):
-        log_dict = {}
+            dict_metrics[f"{split}/{m}"] = {
+                "padded_mean": np.mean(padded, axis=0),
+                "nan_mean": np.nanmean(nan, axis=0)
+            }
 
-        if epoch < len(padded_avg_metrics["train_loss"]):
-            log_dict.update({
-                "padded_train_loss": padded_avg_metrics["train_loss"][epoch],
-                "padded_valid_loss": padded_avg_metrics["valid_loss"][epoch],
-                "padded_train_score": padded_avg_metrics["train_score"][epoch],
-                "padded_valid_score": padded_avg_metrics["valid_score"][epoch],
-            })
+    # ------------------------------------------------------------------
+    # Unified logging loop
+    # ------------------------------------------------------------------
 
-        if epoch < len(avg_metrics["train_loss"]):
-            log_dict.update({
-                "train_loss": avg_metrics["train_loss"][epoch],
-                "valid_loss": avg_metrics["valid_loss"][epoch],
-                "train_score": avg_metrics["train_score"][epoch],
-                "valid_score": avg_metrics["valid_score"][epoch],
-                "active_folds": active_folds["train_loss"][epoch]
-            })
+    for epoch in range(max_epochs):
+        log_dict = {"epoch": epoch}
+
+        # Scalar metrics
+        for key in scalar_keys:
+            log_dict[f"padded/{key}"] = scalar_metrics[key]["right_mean"][epoch]
+            log_dict[f"nan/{key}"] = scalar_metrics[key]["nan_mean"][epoch]
+            log_dict[f"active_folds/{key}"] = scalar_metrics[key]["active_folds"][epoch]
+
+        # Dict metrics
+        for name, data in dict_metrics.items():
+            if epoch < len(data["padded_mean"]):
+                log_dict[f"padded/{name}"] = data["padded_mean"][epoch]
+            if epoch < len(data["nan_mean"]):
+                log_dict[f"nan/{name}"] = data["nan_mean"][epoch]
 
         wandb.log(log_dict, step=epoch)
-
-    # Log final metrics
-    # wandb.log({
-    #     "train_loss_summary": summary["train_loss"],
-    #     "valid_loss_summary": summary["valid_loss"],
-    #     "train_score_summary": summary["train_score"],
-    #     "valid_score_summary": summary["valid_score"],
-    # })
+        
 
 def train(project_name, X_train_t, y_train_t, X_val_t, y_val_t, model_class, criterion, optimizer_class, metric, callbacks=None):
     # Initialize W&B run
@@ -119,19 +146,32 @@ def train(project_name, X_train_t, y_train_t, X_val_t, y_val_t, model_class, cri
 
     # Log training history
     for epoch in range(len(history["train_loss"])):
-        metrics = {
+        log_dict = {
             "epoch": epoch,
             "train_loss": history["train_loss"][epoch],
             "valid_loss": history["valid_loss"][epoch],
-            "train_score": history["train_score"][epoch],
-            "valid_score": history["valid_score"][epoch],
+            "train_score": history["train_score"][epoch],  # garde pour compatibilité
+            "valid_score": history["valid_score"][epoch],  # garde pour compatibilité
         }
-        wandb.log(metrics)
+
+        # Ajouter toutes les métriques calculées par compute_classification_metrics
+        for k, v in history["train_metrics"][epoch].items():
+            log_dict[f"train/{k}"] = v
+        for k, v in history["valid_metrics"][epoch].items():
+            log_dict[f"valid/{k}"] = v
+
+        wandb.log(log_dict)
+
 
     # Log final metrics
-    wandb.log({
-        "train_loss_summary": history["train_loss"],
-        "valid_loss_summary": history["valid_loss"],
-        "train_score_summary": history["train_score"],
-        "valid_score_summary": history["valid_score"],
-    })
+    summary_log = {
+    "train_loss_summary": history["train_loss"][-1],
+    "valid_loss_summary": history["valid_loss"][-1],
+    "train_score_summary": history["train_score"][-1],
+    "valid_score_summary": history["valid_score"][-1],
+    }
+
+    for k, v in history["valid_metrics"][-1].items():
+        summary_log[f"valid_{k}_summary"] = v
+
+    wandb.log(summary_log)

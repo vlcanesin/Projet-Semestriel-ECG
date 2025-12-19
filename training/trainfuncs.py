@@ -255,7 +255,7 @@ def train_validation(model, X_train, y_train, X_valid, y_valid, dataset_class=No
     restore_best_model()
     return history
 
-def cross_validate(X, y, model_class, model_params=None, k=5, groups=None, stratified=False, dataset_class=None, batch_size=32, epochs=20,
+def cross_validate(X, y, model_class, model_params=None, k=5, groups=None, stratified=True, dataset_class=None, batch_size=32, epochs=20,
                    criterion=None, optimizer_class=None, optimizer_params=None, metric=None, callbacks=None,
                    device=None, verbose=False):
     """

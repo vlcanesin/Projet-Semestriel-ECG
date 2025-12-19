@@ -2,8 +2,10 @@ import torch
 from torch.utils.data import Dataset
 import numpy as np
 
+from training.trainfuncs import normalize_ecg_data
+
 class AugmentedDataset(Dataset):
-    def __init__(self, X, y, p, augmentations=None):
+    def __init__(self, X, y, p, augmentations=None, normalize_per_sample=True):
         """
         Parameters:
         -----------
@@ -15,11 +17,14 @@ class AugmentedDataset(Dataset):
             Probability of applying the augmentations.
         augmentations : list of callables
             Each augmentation must take a single X sample and return an augmented version.
+        normalize_per_sample : bool
+            If ECGs should be normalized (per-sample normalization)
         """
         self.X = X
         self.y = y
         self.p = p
         self.augmentations = augmentations if augmentations is not None else []
+        self.normalize_per_sample = normalize_per_sample
 
     def __len__(self):
         return len(self.X)
@@ -41,11 +46,14 @@ class AugmentedDataset(Dataset):
         x = torch.tensor(x)
         x.unsqueeze(0)
 
+        if self.normalize_per_sample:
+            x = normalize_ecg_data(x)
+
         return x, y
 
 
 class ImbalancedAugmentedDataset(Dataset):
-    def __init__(self, X, y, min_p=0.1, max_p=0.9, augmentations=None):
+    def __init__(self, X, y, min_p=0.1, max_p=0.9, augmentations=None, normalize_per_sample=True):
         """
         Parameters:
         -----------
@@ -59,11 +67,14 @@ class ImbalancedAugmentedDataset(Dataset):
             Maximum probability of applying an augmentation to a sample of a given class.
         augmentations : list of callables
             Each augmentation must take a single X sample and return an augmented version.
+        normalize_per_sample : bool
+            If ECGs should be normalized (per-sample normalization)
         """
         self.X = X
         self.y = y
         self.augmentations = augmentations if augmentations is not None else []
         self.class_aug_probs = self.compute_aug_probs(min_p, max_p)
+        self.normalize_per_sample = normalize_per_sample
 
     def compute_aug_probs(self, min_p, max_p):
         labels = torch.tensor(self.y)
@@ -95,7 +106,10 @@ class ImbalancedAugmentedDataset(Dataset):
                 x = t(x)
 
         # Convert back to Tensor
-        x.unsqueeze(0)
         x = torch.tensor(x)
+        x.unsqueeze(0)
+
+        if self.normalize_per_sample:
+            x = normalize_ecg_data(x)
 
         return x, y

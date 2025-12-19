@@ -111,7 +111,7 @@ class MagWarping:
     def __call__(self, signal):
         n = np.random.random_sample()
         if (n <= self.prob):
-            print(f"signal shape: {signal.shape}")
+            # print(f"signal shape: {signal.shape}")
             L = len(signal)
             signal = signal.astype(np.float32)
             knot_x = np.linspace(0, L - 1, self.n_knots)

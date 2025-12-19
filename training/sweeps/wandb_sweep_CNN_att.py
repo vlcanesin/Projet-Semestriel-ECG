@@ -7,9 +7,10 @@ import yaml
 
 from training.models.CNN_att import ECG_att
 from training.utils import get_data_task3
+from utils.seed import set_seed
 
 if __name__ == "__main__":
-    torch.manual_seed(42)
+    set_seed(42)
 
     # Données
     X, y, groups = get_data_task3(type="patient")
@@ -22,7 +23,7 @@ if __name__ == "__main__":
     optimizer_class = torch.optim.Adam
     metric_fn = lambda preds, y_true: (preds.argmax(dim=1) == y_true).float().mean()
 
-    project_name = "CNN-att-oneconfig-crossval-patient"
+    project_name = "CNN-att-oneconfig-crossval-patient-seeded"
     yaml_path = "./training/sweeps/yaml/cnn_att_oneconfig.yaml"
     with open(yaml_path, 'r') as f:
         sweep_config = yaml.load(f, Loader=yaml.SafeLoader)

@@ -13,9 +13,9 @@ def compute_classification_metrics(preds, targets, num_classes=2):
 
     metrics = {
         "accuracy": accuracy_score(targets_np, y_pred),
-        "precision": precision_score(targets_np, y_pred, average="macro"),
-        "recall": recall_score(targets_np, y_pred, average="macro"),
-        "f1": f1_score(targets_np, y_pred, average="macro"),
+        "precision": precision_score(targets_np, y_pred, average="macro", zero_division=0),
+        "recall": recall_score(targets_np, y_pred, average="macro", zero_division=0),
+        "f1": f1_score(targets_np, y_pred, average="macro", zero_division=0),
     }
 
     if num_classes == 2:

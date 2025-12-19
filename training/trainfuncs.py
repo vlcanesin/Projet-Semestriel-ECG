@@ -164,7 +164,6 @@ def train_validation(model, X_train, y_train, X_valid, y_valid, dataset_class=No
         train_score = 0.0
         train_preds_epoch = torch.empty((0, output_dim), device='cpu')
         train_targets_epoch = torch.empty((0,), dtype=torch.long)
-       
 
         for X_batch, y_batch in tqdm(train_loader, desc=f"Epoch {epoch+1}", leave=False):
             optimizer.zero_grad()
@@ -181,9 +180,6 @@ def train_validation(model, X_train, y_train, X_valid, y_valid, dataset_class=No
             train_preds_epoch = torch.cat((train_preds_epoch, preds.detach().cpu()), dim=0)
             train_targets_epoch = torch.cat((train_targets_epoch, y_batch.detach().cpu()), dim=0)
 
-
-
-
         train_loss /= len(train_loader.dataset)
         train_score /= len(train_loader.dataset)
 
@@ -193,8 +189,6 @@ def train_validation(model, X_train, y_train, X_valid, y_valid, dataset_class=No
         valid_score = 0.0
         valid_preds_epoch = torch.empty((0, output_dim), device='cpu')
         valid_targets_epoch = torch.empty((0,), dtype=torch.long)
-
-        
 
         with torch.no_grad():
             for X_batch, y_batch in valid_loader:
@@ -206,15 +200,13 @@ def train_validation(model, X_train, y_train, X_valid, y_valid, dataset_class=No
                 valid_loss += loss.item() * X_batch.size(0)
                 valid_score += score.item() * X_batch.size(0) 
                 valid_preds_epoch = torch.cat((valid_preds_epoch, preds.detach().cpu()), dim=0)
-                valid_targets_epoch = torch.cat((train_targets_epoch, y_batch.detach().cpu()), dim=0)
-
-
+                valid_targets_epoch = torch.cat((valid_targets_epoch, y_batch.detach().cpu()), dim=0)
 
         valid_loss /= len(valid_loader.dataset)
         valid_score /= len(valid_loader.dataset)
+
         train_metrics = compute_classification_metrics(train_preds_epoch, train_targets_epoch)
         valid_metrics = compute_classification_metrics(valid_preds_epoch, valid_targets_epoch)
-
 
         # ---------- Logging ----------
         history['train_loss'].append(train_loss)
@@ -225,7 +217,6 @@ def train_validation(model, X_train, y_train, X_valid, y_valid, dataset_class=No
         history['valid_preds'].append(valid_preds_epoch)
         history['train_metrics'].append(train_metrics)
         history['valid_metrics'].append(valid_metrics)
-
 
         if callbacks:
             for callback in callbacks:
@@ -253,7 +244,6 @@ def train_validation(model, X_train, y_train, X_valid, y_valid, dataset_class=No
                 msg += f"{k}: {v:.3f} | "
 
             print(msg)
-
 
         # ---------- Callbacks ----------
         if apply_callbacks(valid_loss):

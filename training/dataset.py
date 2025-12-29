@@ -34,8 +34,10 @@ class AugmentedDataset(Dataset):
         y = self.y[idx]
 
         # Convert to NumPy
+        device = torch.device("cpu")
         if torch.is_tensor(x):
-            x = x.squeeze(0).numpy()
+            device = x.device
+            x = x.squeeze(0).cpu().numpy()
 
         # Apply augmentations sequentially
         if torch.rand(1).item() < self.p:
@@ -43,8 +45,8 @@ class AugmentedDataset(Dataset):
                 x = aug(x)
 
         # Convert back to Tensor
-        x = torch.tensor(x)
-        x.unsqueeze(0)
+        x = torch.tensor(x).float().to(device)
+        x = x.unsqueeze(0)
 
         if self.normalize_per_sample:
             x = normalize_ecg_data(x)
@@ -97,8 +99,10 @@ class ImbalancedAugmentedDataset(Dataset):
         y = self.y[idx]
 
         # Convert to NumPy
+        device = torch.device("cpu")
         if torch.is_tensor(x):
-            x = x.squeeze(0).numpy()
+            device = x.device
+            x = x.squeeze(0).cpu().numpy()
 
         # Augment with class-dependent probability
         if torch.rand(1).item() < self.class_aug_probs[y]:
@@ -106,8 +110,8 @@ class ImbalancedAugmentedDataset(Dataset):
                 x = t(x)
 
         # Convert back to Tensor
-        x = torch.tensor(x)
-        x.unsqueeze(0)
+        x = torch.tensor(x).float().to(device)
+        x = x.unsqueeze(0)
 
         if self.normalize_per_sample:
             x = normalize_ecg_data(x)

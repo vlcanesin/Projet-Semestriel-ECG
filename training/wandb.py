@@ -40,7 +40,9 @@ def aggregate_histories(histories, keys):
 
     return results
 
-def train_with_cv(project_name, X, y, model_class, criterion, optimizer_class, metric, callbacks=None, groups=None):
+def train_with_cv(project_name, X, y, 
+                  model_class, criterion, optimizer_class, metric, 
+                  dataset_class=None, dataset_params=None, callbacks=None, groups=None):
     # Initialize W&B run
     wandb.init(project=project_name)
 
@@ -53,6 +55,8 @@ def train_with_cv(project_name, X, y, model_class, criterion, optimizer_class, m
         k=config.k_folds,
         groups=groups,
         stratified=config.stratified,
+        dataset_class=dataset_class,
+        dataset_params=dataset_params,
         batch_size=config.batch_size,
         epochs=config.epochs,
         criterion=criterion,
@@ -122,9 +126,18 @@ def train_with_cv(project_name, X, y, model_class, criterion, optimizer_class, m
                 log_dict[f"nan/{name}"] = data["nan_mean"][epoch]
 
         wandb.log(log_dict, step=epoch)
-        
 
-def train(project_name, X_train_t, y_train_t, X_val_t, y_val_t, model_class, criterion, optimizer_class, metric, callbacks=None):
+    wandb.log({
+        "train_loss_summary": summary["train_loss"],
+        "valid_loss_summary": summary["valid_loss"],
+        "train_score_summary": summary["train_score"],
+        "valid_score_summary": summary["valid_score"],
+    })
+
+
+def train(project_name, X_train_t, y_train_t, X_val_t, y_val_t, 
+          model_class, criterion, optimizer_class, metric, 
+          dataset_class=None, dataset_params=None, callbacks=None):
     # Initialize W&B run
     wandb.init(project=project_name)
 
@@ -136,6 +149,7 @@ def train(project_name, X_train_t, y_train_t, X_val_t, y_val_t, model_class, cri
     # Run cross-validation
     history = train_validation(model, 
         X_train_t, y_train_t, X_val_t, y_val_t,
+        dataset_class=dataset_class, dataset_params=dataset_params,
         epochs=config.epochs,
         criterion=criterion, 
         optimizer=optimizer,

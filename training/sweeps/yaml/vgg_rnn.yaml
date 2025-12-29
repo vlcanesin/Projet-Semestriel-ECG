@@ -1,6 +1,6 @@
 method: bayes
 metric:
-  name: valid_loss
+  name: valid_loss_summary
   goal: minimize
 
 parameters:
@@ -9,7 +9,7 @@ parameters:
     value: 32
 
   epochs:
-    value: 30
+    value: 50
 
   k_folds:
     value: 5
@@ -21,41 +21,58 @@ parameters:
     parameters:
       lr:
         distribution: log_uniform_values
-        min: 0.0001
+        min: 1e-5
         max: 0.05
+
+      weight_decay:
+        distribution: log_uniform_values
+        min: 1e-7
+        max: 1e-3
 
   model_params:
     parameters:
       depth:
-        distribution: int_uniform
-        min: 2
-        max: 6
+        # distribution: int_uniform
+        # min: 2
+        # max: 3
+        value: 3
 
       block_depth:
-        distribution: int_uniform
-        min: 1
-        max: 4
+        # distribution: int_uniform
+        # min: 1
+        # max: 4
+        value: 3
 
       initial_kernel_amount:
-        values: [16, 32, 64, 96]
+        # values: [16, 32, 48]
+        value: 32
 
       growing_factor:
-        distribution: uniform
-        min: 1.5
-        max: 2.5
+        # distribution: uniform
+        # min: 1.5
+        # max: 2.0
+        value: 1.86
 
       mlp_widths:
         values:
           - [256, 128]
           - [512, 256]
-          - [512, 256, 128]
-          - [1024, 512]
+        #   - [512, 256, 128]
+        #   - [1024, 512]
 
       residual:
-        values: [true, false]
+        # values: [true, false]
+        value: true
 
-      attention_dim:
-        values: ["none", 32, 64]
+      use_attention:
+        # values: [true, false]
+        value: true
 
       attention_heads:
-        values: [4, 8, 16]
+        # values: [4, 8]
+        value: 8
+
+      mlp_dropout:
+        distribution: uniform
+        min: 0.0
+        max: 0.4

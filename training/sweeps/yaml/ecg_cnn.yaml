@@ -1,7 +1,7 @@
 method: bayes
 
 metric:
-  name: val_loss
+  name: valid_loss_summary
   goal: minimize
 
 parameters:
@@ -24,7 +24,7 @@ parameters:
   model_params:
     parameters:
       dropout_p:
-        values: [0.3]
+        values: [0.1, 0.2, 0.3]
 
   epochs:
     value: 50

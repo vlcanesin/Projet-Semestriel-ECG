@@ -63,9 +63,9 @@ class ReduceLROnPlateauCallback:
         """Returns the current learning rates."""
         return [group['lr'] for group in self.scheduler.optimizer.param_groups]
 
-def train_validation(model, X_train, y_train, X_valid, y_valid, dataset_class=None, batch_size=32, epochs=20,
-                     criterion=None, optimizer=None, metric=None, normalize_per_sample=True, callbacks=None,
-                     device=None, verbose=False):
+def train_validation(model, X_train, y_train, X_valid, y_valid, dataset_class=None, dataset_params=None, 
+                     batch_size=32, epochs=20, criterion=None, optimizer=None, metric=None, normalize_per_sample=True, 
+                     callbacks=None, device=None, verbose=False):
     """
     Train and validate a Pytorch model given a dataset split.
 
@@ -79,6 +79,8 @@ def train_validation(model, X_train, y_train, X_valid, y_valid, dataset_class=No
         Input features and labels of the validation set
     dataset_class : torch.utils.data.Dataset
         Dataset class defining how the data is loaded (useful for augmentations)
+    dataset_params : dict
+        Parameters to use when instantiating the dataset
     batch_size : int
         Batch size for DataLoader.
     epochs : int
@@ -144,7 +146,7 @@ def train_validation(model, X_train, y_train, X_valid, y_valid, dataset_class=No
     if dataset_class is None:
         dataset_class = TensorDataset
 
-    train_loader = DataLoader(dataset_class(X_train, y_train), batch_size=batch_size, shuffle=True)
+    train_loader = DataLoader(dataset_class(X_train, y_train, **(dataset_params or {})), batch_size=batch_size, shuffle=True)
     valid_loader = DataLoader(TensorDataset(X_valid, y_valid), batch_size=batch_size, shuffle=False)
 
     history = {'train_loss': [], 'valid_loss': [], 'train_score': [], 'valid_score': [], 'train_preds': [], 'valid_preds': [],'train_metrics': [],'valid_metrics': [],}
@@ -255,9 +257,9 @@ def train_validation(model, X_train, y_train, X_valid, y_valid, dataset_class=No
     restore_best_model()
     return history
 
-def cross_validate(X, y, model_class, model_params=None, k=5, groups=None, stratified=True, dataset_class=None, batch_size=32, epochs=20,
-                   criterion=None, optimizer_class=None, optimizer_params=None, metric=None, callbacks=None,
-                   device=None, verbose=False):
+def cross_validate(X, y, model_class, model_params=None, k=5, groups=None, stratified=True, dataset_class=None, dataset_params=None,
+                   batch_size=32, epochs=20, criterion=None, optimizer_class=None, optimizer_params=None, metric=None, 
+                   callbacks=None, device=None, verbose=False):
     """
     Perform k-fold cross-validation for a PyTorch model.
 
@@ -278,7 +280,9 @@ def cross_validate(X, y, model_class, model_params=None, k=5, groups=None, strat
     stratified : bool
         Whether to use StratifiedKFold (for classification).
     dataset_class : torch.utils.data.Dataset
-        Dataset class defining how the data is loaded (useful for augmentations)
+        Dataset class defining how the data is loaded (useful for augmentations).
+    dataset_params : dict
+        Parameters to use when instantiating the dataset.
     batch_size : int
         Batch size for DataLoader.
     epochs : int
@@ -332,9 +336,9 @@ def cross_validate(X, y, model_class, model_params=None, k=5, groups=None, strat
 
         # Training loop per fold
         history = train_validation(
-            model, X_train, y_train, X_valid, y_valid, dataset_class=dataset_class, batch_size=batch_size, epochs=epochs,
-            criterion=criterion, optimizer=optimizer, metric=metric, normalize_per_sample=True, callbacks=callbacks,
-            device=device, verbose=verbose
+            model, X_train, y_train, X_valid, y_valid, dataset_class=dataset_class, dataset_params=dataset_params, 
+            batch_size=batch_size, epochs=epochs, criterion=criterion, optimizer=optimizer, metric=metric, normalize_per_sample=True, 
+            callbacks=callbacks, device=device, verbose=verbose
         )
         histories.append(history)
 
@@ -342,12 +346,12 @@ def cross_validate(X, y, model_class, model_params=None, k=5, groups=None, strat
             for callback in callbacks:
                 callback.reset_state()
 
-    # Aggregate results across folds
+    # Aggregate results across folds (assuming early stopping)
     summary = {
-        'train_loss': np.mean([h['train_loss'][-1] for h in histories]),
-        'valid_loss': np.mean([h['valid_loss'][-1] for h in histories]),
-        'train_score': np.mean([h['train_score'][-1] for h in histories]),
-        'valid_score': np.mean([h['valid_score'][-1] for h in histories]),
+        'train_loss': np.mean([np.min(h['train_loss']) for h in histories]),
+        'valid_loss': np.mean([np.min(h['valid_loss']) for h in histories]),
+        'train_score': np.mean([np.max(h['train_score']) for h in histories]),
+        'valid_score': np.mean([np.max(h['valid_score']) for h in histories]),
     }
 
     if verbose:

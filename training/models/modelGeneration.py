@@ -38,6 +38,7 @@ class VGG_RNN(nn.Module):
                  mlp_widths=[512, 256],
                  residual=True,
                  attention_head=None,
+                 mlp_dropout=0.0,
                  limit = 1e7
     ):
         super().__init__()
@@ -48,6 +49,7 @@ class VGG_RNN(nn.Module):
         self.growing_factor = growing_factor
         self.residual = residual
         self.attention_head = attention_head
+        self.mlp_dropout = mlp_dropout
 
         self.blocks = nn.ModuleList()
         self.reprojections = nn.ModuleList()
@@ -91,21 +93,24 @@ class VGG_RNN(nn.Module):
             in_length = current_l
 
         # === CALCUL AUTOMATIQUE TAILLE MLP ===
-        dummy = torch.zeros(1, input_channels, seq_len)
-        out = dummy
-        for block, reproject in zip(self.blocks, self.reprojections):
-            residual = out
-            for layer in block:
-                out = layer(out)
-            # concat skip avec alignement temporel
-            L_out = out.size(-1)
-            L_res = residual.size(-1)
-            if L_res != L_out:
-                residual_aligned = F.interpolate(residual, size=L_out, mode='linear', align_corners=False if L_res>1 and L_out>1 else None)
-            else:
-                residual_aligned = residual
-            concat = torch.cat([out, residual_aligned], dim=1)
-            out = reproject(concat)
+        self.eval()
+        with torch.no_grad():
+            dummy = torch.zeros(1, input_channels, seq_len)
+            out = dummy
+            for block, reproject in zip(self.blocks, self.reprojections):
+                residual = out
+                for layer in block:
+                    out = layer(out)
+                # concat skip avec alignement temporel
+                L_out = out.size(-1)
+                L_res = residual.size(-1)
+                if L_res != L_out:
+                    residual_aligned = F.interpolate(residual, size=L_out, mode='linear', align_corners=False if L_res>1 and L_out>1 else None)
+                else:
+                    residual_aligned = residual
+                concat = torch.cat([out, residual_aligned], dim=1)
+                out = reproject(concat)
+        self.train()
 
         # attention
         if attention_head is not None:
@@ -121,6 +126,8 @@ class VGG_RNN(nn.Module):
         for width in mlp_widths:
             mlp.append(nn.Linear(prev, width))
             mlp.append(nn.ReLU(inplace=True))
+            if self.mlp_dropout > 0.0:
+                mlp.append(nn.Dropout(self.mlp_dropout))
             prev = width
         mlp.append(nn.Linear(prev, num_classes))
         self.decision_head = nn.Sequential(*mlp)
@@ -158,14 +165,6 @@ class VGG_RNN(nn.Module):
         out = out.flatten(start_dim=1)
         out = self.decision_head(out)
         return out
-
-        if self.attention_head is not None:
-            out = out.permute(0, 2, 1)  # (B, C, L) -> (B, L, C)
-            out = self.attention_head(out, out, out)[0]  # self-attention
-            out = out.permute(0, 2, 1)  # back to (B, C, L)
-
-        embedding_size = out.flatten(start_dim=1).shape[1]
-        return embedding_size
 
     def get_num_parameters(self):
         return sum(p.numel() for p in self.parameters() if p.requires_grad)

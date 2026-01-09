@@ -1,0 +1,33 @@
+method: grid
+metric:
+  name: valid_loss_summary
+  goal: minimize
+
+parameters:
+
+  batch_size:
+    value: 32
+
+  epochs:
+    value: 100
+
+  k_folds:
+    value: 12   # leave-one-out cross-validation
+
+  stratified:
+    value: true
+
+  optimizer_params:
+    parameters:
+      lr:
+        value: 1.5e-5
+
+      weight_decay:
+        value: 1.5e-7
+
+  model_params:
+    parameters:
+      dropout_p:
+        value: 0.1
+      n_heads:
+        value: 4

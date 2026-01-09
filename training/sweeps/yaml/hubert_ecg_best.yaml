@@ -1,0 +1,32 @@
+method: grid
+metric:
+  name: valid_loss
+  goal: minimize
+
+parameters:
+
+  batch_size:
+    value: 16
+
+  epochs:
+    value: 100
+
+  k_folds:
+    value: 12  # leave-one-out cross-validation
+
+  stratified:
+    value: true
+
+  model_params:
+    parameters:
+      freeze_encoder:
+        value: false
+      
+      model_name:
+        value: "Edoardo-BS/hubert-ecg-base"
+
+  optimizer_params:
+    parameters:
+      lr:
+        # values: [1.7e-5, 5.4e-6, 1.7e-6]
+        value: 1.7e-5

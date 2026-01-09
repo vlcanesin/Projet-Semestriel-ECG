@@ -21,7 +21,7 @@ class HuBERT_ECG_FineTune(nn.Module):
         self.decision_head = nn.Sequential(
             nn.Linear(hidden_size, 256),
             nn.ReLU(inplace=True),
-            nn.Dropout(0.3),
+            nn.Dropout(0.2),
             nn.Linear(256, num_classes)
         )
 
@@ -84,7 +84,7 @@ def train_hubert_return_history(X_train_t, y_train_t, X_val_t, y_val_t,
         epochs=epochs,
         criterion=criterion,
         optimizer=optimizer,
-        metric=lambda outputs, targets: (outputs.argmax(dim=1) == targets).float().mean().item(),
+        metric=lambda outputs, targets: (outputs.argmax(dim=1) == targets).float().mean(),
         callbacks=None,
         verbose=verbose
     )

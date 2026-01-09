@@ -42,14 +42,27 @@ class EarlyStoppingCallback(Callback):
 
 
 class ReduceLROnPlateauCallback:
-    def __init__(self, optimizer, mode='min', factor=0.1, patience=10, threshold=1e-4, threshold_mode='rel', cooldown=0, min_lr=0, eps=1e-8):
+    def __init__(self, optimizer=None, mode='min', factor=0.1, patience=10, threshold=1e-4, threshold_mode='rel', cooldown=0, min_lr=0, eps=1e-8):
         """
         A callable wrapper around torch.optim.lr_scheduler.ReduceLROnPlateau.
         """
+        self.mode = mode
+        self.factor = factor
+        self.patience = patience
+        self.threshold = threshold
+        self.threshold_mode = threshold_mode
+        self.cooldown = cooldown
+        self.min_lr = min_lr
+        self.eps = eps
+        
+        if optimizer is not None:
+            self.set_optimizer(optimizer)
+
+    def set_optimizer(self, optimizer):
         self.scheduler = torch.optim.lr_scheduler.ReduceLROnPlateau(
-            optimizer, mode=mode, factor=factor, patience=patience,
-            threshold=threshold, threshold_mode=threshold_mode, 
-            cooldown=cooldown, min_lr=min_lr, eps=eps
+            optimizer, mode=self.mode, factor=self.factor, patience=self.patience,
+            threshold=self.threshold, threshold_mode=self.threshold_mode, 
+            cooldown=self.cooldown, min_lr=self.min_lr, eps=self.eps
         )
 
     def __call__(self, metric_value):
@@ -62,6 +75,7 @@ class ReduceLROnPlateauCallback:
     def get_lr(self):
         """Returns the current learning rates."""
         return [group['lr'] for group in self.scheduler.optimizer.param_groups]
+
 
 def train_validation(model, X_train, y_train, X_valid, y_valid, dataset_class=None, dataset_params=None, 
                      batch_size=32, epochs=20, criterion=None, optimizer=None, metric=None, normalize_per_sample=True, 
@@ -224,26 +238,21 @@ def train_validation(model, X_train, y_train, X_valid, y_valid, dataset_class=No
             for callback in callbacks:
                 if isinstance(callback, ReduceLROnPlateauCallback):
                     history['lr'].append(callback.get_lr())
-    
-        if verbose:
-            print(f"Epoch {epoch+1:03}/{epochs} | "
-                f"Train Loss: {train_loss:.4f} | Train Score: {train_score:.4f} | "
-                f"Valid Loss: {valid_loss:.4f} | Valid Score: {valid_score:.4f}", end='')
-            if callbacks:
-                for callback in callbacks:
-                    if isinstance(callback, EarlyStoppingCallback):
-                        print(f" | ES Counter: {callback.counter}", end='')
-                    if isinstance(callback, ReduceLROnPlateauCallback):
-                        print(f" | LR: {callback.get_lr()}", end='')
-            print()
 
         if verbose:
             msg = f"Epoch {epoch+1:03}/{epochs} | "
-            msg += f"Train Loss: {train_loss:.4f} | "
-            msg += f"Valid Loss: {valid_loss:.4f} | "
+            msg += f"Train Loss: {train_loss:.4f} | Train Score: {train_score:.4f} | "
+            msg += f"Valid Loss: {valid_loss:.4f} | Valid Score: {valid_score:.4f}"
 
             for k, v in valid_metrics.items():
-                msg += f"{k}: {v:.3f} | "
+                msg += f" | {k}: {v:.3f}"
+
+            if callbacks:
+                for callback in callbacks:
+                    if isinstance(callback, EarlyStoppingCallback):
+                        msg += f" | ES Counter: {callback.counter}"
+                    if isinstance(callback, ReduceLROnPlateauCallback):
+                        msg += f" | LR: {callback.get_lr()}"
 
             print(msg)
 
@@ -359,3 +368,52 @@ def cross_validate(X, y, model_class, model_params=None, k=5, groups=None, strat
         print({k: round(v, 4) for k, v in summary.items()})
 
     return histories, summary
+
+
+def evaluate(model, X, y, batch_size=32, normalize_per_sample=True, device=None, verbose=False):
+    """
+    Evaluates a trained model on a given dataset.
+    
+    Parameters
+    ----------
+    model : torch.nn.Module
+        The trained model to evaluate.
+    X, y : torch.Tensor
+        Input features and labels.
+    batch_size : int
+        Batch size for DataLoader.
+    normalize_per_sample : bool
+        Whether to normalize the input features.
+    device : str or torch.device
+        Device ('cuda' or 'cpu').
+    verbose : bool
+        Print progress.
+    """
+
+    model.to(device)
+    X, y = X.to(device), y.to(device)
+
+    if normalize_per_sample:
+        if verbose:
+            print("Normalizing data...")
+        X = normalize_ecg_data(X)
+
+    data_loader = DataLoader(TensorDataset(X, y), batch_size=batch_size, shuffle=False)
+    model.eval()
+    all_preds = torch.empty((0, model(X[:1]).shape[1]), device='cpu')
+    all_targets = torch.empty((0,), dtype=torch.long)
+
+    with torch.no_grad():
+        for X_batch, y_batch in tqdm(data_loader, desc="Evaluating"):
+            preds = model(X_batch)
+            all_preds = torch.cat((all_preds, preds.detach().cpu()), dim=0)
+            all_targets = torch.cat((all_targets, y_batch.detach().cpu()), dim=0)
+    
+    metrics = compute_classification_metrics(all_preds, all_targets)
+
+    if verbose:
+        print("Evaluation metrics:")
+        for k, v in metrics.items():
+            print(f"{k}: {v:.4f}")
+
+    return metrics

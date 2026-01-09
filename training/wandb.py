@@ -1,8 +1,10 @@
 import wandb
 import torch
 import numpy as np
-from training.trainfuncs import cross_validate
-from training.trainfuncs import train_validation
+from training.trainfuncs import (
+    train_validation, cross_validate, evaluate,
+    ReduceLROnPlateauCallback
+)
 
 def pad_right(seqs):
     """Right-pad sequences with last value."""
@@ -137,14 +139,20 @@ def train_with_cv(project_name, X, y,
 
 def train(project_name, X_train_t, y_train_t, X_val_t, y_val_t, 
           model_class, criterion, optimizer_class, metric, 
-          dataset_class=None, dataset_params=None, callbacks=None):
+          dataset_class=None, dataset_params=None, callbacks=None,
+          X_test_t=None, y_test_t=None):
     # Initialize W&B run
     wandb.init(project=project_name)
 
     config = wandb.config  # access hyperparameters
 
-    model = model_class(**config.model_parameters)
+    model = model_class(**config.model_params)
     optimizer = optimizer_class(model.parameters(), **config.optimizer_params)
+
+    if callbacks is not None:
+        for cb in callbacks:
+            if isinstance(cb, ReduceLROnPlateauCallback):
+                cb.set_optimizer(optimizer)
 
     # Run cross-validation
     history = train_validation(model, 
@@ -155,8 +163,9 @@ def train(project_name, X_train_t, y_train_t, X_val_t, y_val_t,
         optimizer=optimizer,
         metric = metric,
         callbacks=callbacks,
-        verbose=True)
-
+        device="cuda" if torch.cuda.is_available() else "cpu",
+        verbose=True
+    )
 
     # Log training history
     for epoch in range(len(history["train_loss"])):
@@ -176,16 +185,28 @@ def train(project_name, X_train_t, y_train_t, X_val_t, y_val_t,
 
         wandb.log(log_dict)
 
+    # Calculate metrics on the test set
+    test_metrics = None
+    if X_test_t is not None and y_test_t is not None:
+        test_metrics = evaluate(
+            model, X_test_t, y_test_t, 
+            device = "cuda" if torch.cuda.is_available() else "cpu",
+            verbose = True
+        )
 
     # Log final metrics
     summary_log = {
-    "train_loss_summary": history["train_loss"][-1],
-    "valid_loss_summary": history["valid_loss"][-1],
-    "train_score_summary": history["train_score"][-1],
-    "valid_score_summary": history["valid_score"][-1],
+        "train_loss_summary": history["train_loss"][-1],
+        "valid_loss_summary": history["valid_loss"][-1],
+        "train_score_summary": history["train_score"][-1],
+        "valid_score_summary": history["valid_score"][-1],
     }
 
     for k, v in history["valid_metrics"][-1].items():
         summary_log[f"valid_{k}_summary"] = v
+
+    if test_metrics is not None:
+        for k, v in test_metrics.items():
+            summary_log[f"test/test_{k}"] = v
 
     wandb.log(summary_log)

@@ -1,0 +1,56 @@
+method: grid
+metric:
+  name: valid_loss_summary
+  goal: minimize
+
+parameters:
+
+  batch_size:
+    value: 32
+
+  epochs:
+    value: 100
+
+  k_folds:
+    value: 12  # leave-one-out cross-validation
+
+  stratified:
+    value: true
+
+  optimizer_params:
+    parameters:
+      lr:
+        value: 2e-3
+        # values: [2e-3, 6.3e-4, 2e-4]
+
+      weight_decay:
+        value: 5e-6
+
+  model_params:
+    parameters:
+      depth:
+        value: 3
+
+      block_depth:
+        value: 3
+
+      initial_kernel_amount:
+        value: 32
+
+      growing_factor:
+        value: 1.86
+
+      mlp_widths:
+        value: [256, 128]
+
+      residual:
+        value: true
+
+      use_attention:
+        value: true
+
+      attention_heads:
+        value: 8
+
+      mlp_dropout:
+        value: 0.2

@@ -22,8 +22,8 @@ Le projet poursuit les objectifs suivants :
 ├── README.md # Ce fichier
 ├── data # Jeux de données ECG originaux et transformés
 ├── data_aug.ipynb # Notebook d’exploration et d’implémentation de l’augmentation de données
-├── metric.py # Calcul des métriques de classification
-├── metric_2.py # Variante ou extension des métriques
+├── metric.py # Calcul des métriques de classification pour certain notebook de test
+├── metric_2.py # Calcul des métriques de classification pour la pipeline général du projet
 ├── model_training.ipynb # Notebook principal pour l’entraînement et l’évaluation des modèles
 ├── rendu # Dossier contenant figures, rapports ou résultats générés
 ├── requirements.txt # Liste des dépendances Python

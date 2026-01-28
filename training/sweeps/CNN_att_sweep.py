@@ -1,11 +1,10 @@
-import pandas as pd
 import torch
 import torch.nn as nn
 import torch.optim as optim
 import yaml
 import wandb
 from training.wandb import train_with_cv, train
-from training.models.ECG_CNN import ECG_CNN
+from training.models.CNN_att import ECG_att
 from training.utils import get_data_task3
 
 from training.trainfuncs import EarlyStoppingCallback, ReduceLROnPlateauCallback
@@ -19,11 +18,12 @@ def main_cv(cross_validate=True, data_augmented=True):
         X = torch.cat(X[:1], dim=0)             # concatenate train and validation
         y = torch.cat(y[:1], dim=0)             # concatenate train and validation
         groups = torch.cat(groups[:1], dim=0)   # concatenate train and validation
+
         if data_augmented:
             wandb.agent(
                 sweep_id, 
                 function=lambda: train_with_cv(
-                    project_name, X, y, ECG_CNN, 
+                    project_name, X, y, ECG_att, 
                     loss_fn, optimizer_class, metric_fn,
                     AugmentedDataset, 
                     {
@@ -43,13 +43,14 @@ def main_cv(cross_validate=True, data_augmented=True):
             wandb.agent(
                 sweep_id, 
                 function=lambda: train_with_cv(
-                    project_name, X, y, ECG_CNN, 
+                    project_name, X, y, ECG_att, 
                     loss_fn, optimizer_class, metric_fn,
                     callbacks=[EarlyStoppingCallback(patience=10, min_delta=0)],
                     groups=groups
                 ), 
                 count=30
             )
+            
     else:
         X, y, _ = get_data_task3(type="patient")
         X_train, X_valid, X_test = X
@@ -59,39 +60,39 @@ def main_cv(cross_validate=True, data_augmented=True):
             wandb.agent(
                 sweep_id, 
                 function=lambda: train(
-                project_name, X_train, y_train, X_valid, y_valid, ECG_CNN, 
-                loss_fn, optimizer_class, metric_fn,
-                AugmentedDataset, 
-                {
-                    "p": 1.0,
-                    "augmentations": [
-                        AddNoise(noise_level=0.03, prob=0.175),   # 0.1 -> 0.03
-                        TimeShift(max_shift=500, prob=0.06),
-                    MagWarping(n_knots=12, sigma=0.2, prob=0.13)
-                    ]
-                },  
-                callbacks=[
-                    EarlyStoppingCallback(patience=20, min_delta=0.0),
-                    # ReduceLROnPlateauCallback(patience=10, factor=0.3)
-                ],
-                X_test_t=X_test, y_test_t=y_test
-            ), 
-            count=30
-        )
+                    project_name, X_train, y_train, X_valid, y_valid, ECG_att, 
+                    loss_fn, optimizer_class, metric_fn,
+                    AugmentedDataset, 
+                    {
+                        "p": 1.0,
+                        "augmentations": [
+                            AddNoise(noise_level=0.03, prob=0.175),   # 0.1 -> 0.03
+                            TimeShift(max_shift=500, prob=0.06),
+                        MagWarping(n_knots=12, sigma=0.2, prob=0.13)
+                        ]
+                    },  
+                    callbacks=[
+                        EarlyStoppingCallback(patience=20, min_delta=0.0),
+                        # ReduceLROnPlateauCallback(patience=10, factor=0.3)
+                    ],
+                    X_test_t=X_test, y_test_t=y_test
+                ), 
+                count=30
+            )
         else:
             wandb.agent(
-            sweep_id, 
-            function=lambda: train(
-                project_name, X_train, y_train, X_valid, y_valid, ECG_CNN, 
-                loss_fn, optimizer_class, metric_fn,
-                callbacks=[
-                    EarlyStoppingCallback(patience=20, min_delta=0.0),
-                    # ReduceLROnPlateauCallback(patience=10, factor=0.3)
-                ],
-                X_test_t=X_test, y_test_t=y_test
-            ), 
-            count=30
-        )
+                sweep_id, 
+                function=lambda: train(
+                    project_name, X_train, y_train, X_valid, y_valid, ECG_att, 
+                    loss_fn, optimizer_class, metric_fn,
+                    callbacks=[
+                        EarlyStoppingCallback(patience=20, min_delta=0.0),
+                        # ReduceLROnPlateauCallback(patience=10, factor=0.3)
+                    ],
+                    X_test_t=X_test, y_test_t=y_test
+                ), 
+                count=30
+            )
             
 if __name__ == "__main__":
     set_seed(42)
@@ -101,8 +102,8 @@ if __name__ == "__main__":
     optimizer_class = optim.Adam
     metric_fn = lambda preds, y_true: (preds.argmax(dim=1) == y_true).float().mean()
 
-    project_name = "hubert-ecg-eval-cv-no-aug"
-    yaml_path = "./training/sweeps/yaml/hubert_ecg_best.yaml"
+    project_name = "cnn-att-eval-cv-no-aug"
+    yaml_path = "./training/sweeps/yaml/cnn_att_best.yaml"
     with open(yaml_path, 'r') as f:
         sweep_config = yaml.load(f, Loader=yaml.SafeLoader)
 

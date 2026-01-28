@@ -29,6 +29,7 @@ Le projet poursuit les objectifs suivants :
 ├── requirements.txt # Liste des dépendances Python
 ├── temp.ipynb # Notebook temporaire pour tests rapides
 ├── training # Module central du projet : modèles, scripts de training, sweeps hyperparamètres
+├── carbon # Module pour mésurer l'empreinte carbone du projet à partir des statistiques de W&B
 └── utils # Fonctions utilitaires (prétraitement, augmentation, outils de visualisation)
 ```
 

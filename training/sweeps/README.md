@@ -15,7 +15,7 @@ Contient les fichiers `.yaml` décrivant les configurations des modèles testés
 
 ### Scripts Python
 
-Les fichiers `model_*.py` et `wandb_sweep_*.py` sont les scripts utilisés pour :
+Les fichiers python sont les scripts utilisés pour :
 
 - Charger les configurations YAML
 - Lancer les sweeps W&B

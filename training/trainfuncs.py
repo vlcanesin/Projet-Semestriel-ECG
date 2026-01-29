@@ -6,7 +6,7 @@ from tqdm import tqdm
 from abc import ABC
 import copy
 
-from metric_2 import compute_classification_metrics
+from utils.metrics import compute_classification_metrics
 
 def normalize_ecg_data(data: torch.Tensor) -> torch.Tensor :
     """ Normalizes ECG data in the format (n_ECGs, n_channels, ECG_data) sample by sample """

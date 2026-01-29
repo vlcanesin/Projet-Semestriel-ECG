@@ -22,15 +22,13 @@ Le projet poursuit les objectifs suivants :
 ├── README.md # Ce fichier
 ├── data # Jeux de données ECG originaux et transformés
 ├── data_aug.ipynb # Notebook d’exploration et d’implémentation de l’augmentation de données
-├── metric.py # Calcul des métriques de classification pour certain notebook de test
-├── metric_2.py # Calcul des métriques de classification pour la pipeline général du projet
 ├── model_training.ipynb # Notebook principal pour l’entraînement et l’évaluation des modèles
 ├── rendu # Dossier contenant figures, rapports ou résultats générés
 ├── requirements.txt # Liste des dépendances Python
 ├── temp.ipynb # Notebook temporaire pour tests rapides
 ├── training # Module central du projet : modèles, scripts de training, sweeps hyperparamètres
 ├── carbon # Module pour mésurer l'empreinte carbone du projet à partir des statistiques de W&B
-└── utils # Fonctions utilitaires (prétraitement, augmentation, outils de visualisation)
+└── utils # Fonctions utilitaires (prétraitement, augmentation, outils de visualisation, métriques)
 ```
 
 ### Dossier `training`

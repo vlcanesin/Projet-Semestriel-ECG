@@ -1,5 +1,4 @@
 from sklearn.metrics import accuracy_score, precision_score, recall_score, f1_score, roc_auc_score
-import torch
 
 def compute_classification_metrics(preds, targets, num_classes=2):
     """
